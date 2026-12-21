@@ -1,0 +1,200 @@
+# QA Tester Agent System
+
+One **Agent** receives requests and routes to the right **Skill**. No sub-agents.
+
+## Architecture
+
+```
+User request → qa-agent-router (Agent) → skills/<name>/SKILL.md → Output
+```
+
+| Layer     | What                                | Where |
+|-----------|-------------------------------------|-------|
+| **Agent** | Intake, triage, route to skill (router only — not under `skills/`) | `agents/qa-agent-router.md` |
+| **Skill** | Do the work (testcase, plan, estimate, ...) | `skills/<name>/SKILL.md` |
+| **Guide** | Human docs (EN + VI)                 | `skills/<name>/GUIDE.md`, `GUIDE.vi.md` |
+
+## Structure
+
+```
+macos/                      ← macOS edition — start Claude Code here
+├── README.md / README.vi.md
+├── .mcp.json                   ← MCP config, relative paths — works right after clone
+├── install.sh  setup-backlog.sh  verify-install.sh  sync.sh
+├── docs/
+│   ├── QA_GLOBAL_RULES.md (+ .vi.md)
+│   ├── BACKLOG_MCP_SETUP.md (+ .vi.md)
+│   └── SKILL_CALL_EXAMPLES.md
+├── agents/
+│   ├── qa-agent-router.md (+ .vi.md)
+│   └── mcps/mcp-playwright-browser-check/
+│       ├── dist/server.mjs         ← prebuilt server (no npm install needed)
+│       ├── vendor/playwright-core/
+│       ├── src/  build.mjs         ← source + build script for maintainers
+│       └── browser-check-reports/  ← generated, ignored by Git
+├── config/                     ← rule sources, installed as .claude/rules/*.md
+└── skills/<skill-name>/SKILL.md (+ GUIDE)
+```
+
+## Skills
+
+| Skill                   | Purpose |
+|-------------------------|---------|
+| requirement-analyzer    | Parse and structure requirements |
+| domain-learner          | Learn business domain |
+| requirement-explainer   | Explain requirements plainly |
+| **testcase-generator**  | **Generate test cases (Verify…, English)** |
+| **testcase-reviewer**   | **Review generated test cases (mismatch / screen report)** |
+| **backlog-qa**          | **Read Backlog tickets (read-only MCP), then route to QA skills** |
+| automation-script-writer| Write automation scripts |
+| test-plan-generator     | Create test plans |
+| scope-analyzer          | Analyze impact scope |
+| estimate-planner        | Estimate QA effort |
+| exploratory-tester      | Exploratory testing charters |
+| risk-analyzer           | QA risk register |
+| testdata-generator      | Test data sets |
+| api-testing             | API test design |
+| browser-url-check       | Explore and test URLs with Playwright MCP |
+| browser-document-generator | Convert browser runs into testcase-ready documents |
+| regression-advisor      | Regression strategy |
+| **playwright-runtest-evidences** | **Execute testcases (xlsx/csv/md/json) and collect evidence: UI, API (payload + response), DB (MySQL/PostgreSQL), AWS CLI** |
+
+## Install (Claude Code)
+
+Everything needed is already in this folder: **no `npm install`, no `npx playwright install`, no path editing**.
+Requirements: **Node.js ≥ 18**, **Google Chrome (`/Applications/Google Chrome.app`)**, Claude Code, and macOS Terminal (bash/zsh).
+
+```bash
+cd ~/Agent-AI-test/macos
+chmod +x *.sh   # once, if the scripts are not executable
+
+# 1) Copy all QA skills into the project (.claude/skills) and into ~/.claude/skills
+./install.sh -Target ~/path/to/new-project
+
+# 2) Embed Backlog MCP (empty env) into the project
+./setup-backlog.sh -Target ~/path/to/new-project
+
+# 3) Check both commands wrote the expected files
+./verify-install.sh -Target ~/path/to/new-project
+```
+
+Then fill `BACKLOG_DOMAIN`, `BACKLOG_API_KEY`, and `BACKLOG_DEFAULT_PROJECT` in that project's `.mcp.json`, start Claude Code in that project and approve the MCP server `backlog-readonly` (check with `claude mcp list`).
+
+This repo only (skills into `~/.claude`):
+
+```bash
+./install.sh
+```
+
+Checklist: [`docs/BACKLOG_MCP_SETUP.vi.md`](docs/BACKLOG_MCP_SETUP.vi.md) · [`docs/BACKLOG_MCP_SETUP.md`](docs/BACKLOG_MCP_SETUP.md)
+
+## Playwright Browser Check MCP
+
+`.mcp.json` in this folder already starts it with a **relative path** (`node agents/mcps/mcp-playwright-browser-check/dist/server.mjs`), so it works wherever the repo is cloned.
+
+1. Start Claude Code **in this folder** (`macos/`): `claude`
+2. Approve the project MCP servers when asked
+3. Check: `claude mcp list` → `playwright-browser-check` ✓ Connected (`backlog-readonly` fails until BACKLOG_* are filled)
+
+Browser: Playwright's own Chromium if it was ever downloaded, otherwise the installed Google Chrome (`/Applications/Google Chrome.app`).
+Video evidence: `.mp4` when ffmpeg is available, otherwise the original `.webm` (or no video when Playwright's ffmpeg is missing) — the check itself always runs.
+
+| Local path | Why it is ignored by Git |
+|------|-------------------|
+| `browser-check-reports/` | Local reports, screenshots, videos |
+| `.auth-sessions/` | Cookies and browser storage from OAuth/SSO session capture |
+| Filled `BACKLOG_*` in `.mcp.json` | Never commit a real API key — keep the committed values empty |
+
+Maintainers (machine with internet), after editing `src/`: `cd agents/mcps/mcp-playwright-browser-check && npm install && npm run build` and commit `dist/` + `vendor/` **in both editions**.
+
+### Run the first browser check
+
+In Claude Code:
+
+```text
+Check browser https://example.com and generate test documentation
+```
+
+The MCP opens a visible fullscreen browser, performs user-like actions sequentially, and closes each browser after its feature finishes.
+
+After the run, reports are created automatically:
+
+```text
+agents/mcps/mcp-playwright-browser-check/browser-check-reports/
+└── example.com/
+    ├── baseline.json
+    └── run 1 - <datetime>/
+        ├── summary-en.md
+        ├── summary-vi.md
+        ├── bug-report-en.md
+        ├── bug-report-vi.md
+        ├── failed-requests-curl.txt
+        ├── browser-test-document.md
+        └── evidences/
+```
+
+`browser-test-document.md` is the input for generating test cases:
+
+```text
+Generate test cases from @<reportDir>/browser-test-document.md
+```
+
+### Authentication
+
+Both authentication methods remain available:
+
+- **Username/password:** HTTP Basic/Digest and regular HTML login forms. The agent
+  returns `auth_required`, asks for test credentials, and retries the scan.
+- **Saved browser session:** Google, Microsoft, and other OAuth/SSO flows. The agent
+  opens a visible browser through `capture_browser_session`; finish login manually once,
+  then future checks reuse the named session through `check_browser_url`.
+
+Passwords are not written to reports. Saved sessions are stored locally under
+`.auth-sessions/`, are ignored by Git, and must never be shared or committed. When a
+session expires, capture it again using the same session name.
+
+## Usage
+
+See copy-paste prompts for **every skill**: [`docs/SKILL_CALL_EXAMPLES.md`](docs/SKILL_CALL_EXAMPLES.md).
+
+```
+Use qa-agent-router to generate test cases from @requirements.md
+```
+
+The agent reads your prompt, routes to `testcase-generator` skill, and returns results.
+
+You can also invoke a skill directly:
+
+```
+Follow skills/testcase-generator/SKILL.md for this user story: ...
+```
+
+## Typical routing
+
+| User request        | Skill chain |
+|--------------------|------------|
+| Generate test cases | testcase-generator |
+| Review generated test cases | testcase-reviewer |
+| Backlog ticket (PROJ-123 / URL) | backlog-qa → then the requested QA skill |
+| Explain requirement | requirement-explainer |
+| Estimate effort     | scope-analyzer → estimate-planner |
+| Full QA pack        | analyzer → scope → plan → testcase → testdata |
+| Run testcases + evidence | playwright-runtest-evidences |
+
+## GitHub workflow
+
+The repository holds two independent editions: `windows/` and `macos/`. Clone once, then use the folder for your OS.
+
+```bash
+git clone https://github.com/THS159852/Agent-AI-test.git
+cd Agent-AI-test/macos
+./install.sh
+```
+
+Daily sync (pull + reinstall into `~/.claude`):
+
+```bash
+./sync.sh
+```
+
+When you change a skill, router or doc, apply the same change in **both** `windows/` and `macos/`.

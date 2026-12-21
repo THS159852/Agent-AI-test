@@ -1,0 +1,9 @@
+{
+  "autoRun": {
+    "allow_instructions": [],
+    "block_instructions": [
+      "Never create, update, delete, change status, or comment on Backlog. Backlog MCP may only read issues.",
+      "Every Backlog MCP tool call must go through user approval first."
+    ]
+  }
+}

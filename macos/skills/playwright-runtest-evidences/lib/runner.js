@@ -1,0 +1,705 @@
+'use strict';
+/**
+ * Test run orchestration: result folder, one browser context + one video per testcase,
+ * step-level status tracking, evidence collection and reports.
+ *
+ *   const { createRun } = require('<SKILL_DIR>/lib');
+ *   const run = await createRun({ testcaseFile: 'F:/x/Testcases/testcase_1897.xlsx', baseURL: 'https://...' });
+ *   await run.case('TC1897_001', async (tc) => {
+ *     await tc.step(1, async (ev) => { await ev.goto('/login'); await ev.expectVisible(ev.page.locator('form'), 'Login form shown'); });
+ *   });
+ *   await run.finish();
+ */
+const fs = require('fs');
+const path = require('path');
+const { parseTestcases } = require('./testcase-parser');
+const hl = require('./highlight');
+const { writeCaseEvidenceReport, writeAllReports } = require('./reporters');
+const { loadPlaywright } = require('./deps');
+const { EncoderHost, ScreencastRecorder } = require('./screencast-recorder');
+const backend = {
+  checks: require('./backend/checks'), render: require('./backend/render'),
+  api: require('./backend/api'), db: require('./backend/db'), aws: require('./backend/aws'),
+};
+
+const STATUS = { PASS: 'PASS', FAIL: 'FAIL', BLOCKED: 'BLOCKED', SKIPPED: 'SKIPPED', NOT_RUN: 'NOT RUN' };
+
+class BlockedError extends Error { constructor(m) { super(m); this.name = 'BlockedError'; } }
+class VerificationError extends Error { constructor(m) { super(m); this.name = 'VerificationError'; } }
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const nowIso = () => { const d = new Date(); const o = -d.getTimezoneOffset(); const s = o >= 0 ? '+' : '-';
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}${s}${pad2(Math.floor(Math.abs(o) / 60))}:${pad2(Math.abs(o) % 60)}`; };
+const safeName = (s) => String(s).trim().replace(/[\\/:*?"<>|\s]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 60) || 'NO_ID';
+
+/** result_runtest_ddmm_hhmm next to the testcase file; never reuses an existing folder. */
+function makeResultDir(testcaseFile, date = new Date()) {
+  const base = `result_runtest_${pad2(date.getDate())}${pad2(date.getMonth() + 1)}_${pad2(date.getHours())}${pad2(date.getMinutes())}`;
+  const parent = path.dirname(path.resolve(testcaseFile));
+  let name = base; let i = 2;
+  while (fs.existsSync(path.join(parent, name))) name = `${base}_${i++}`;
+  const dir = path.join(parent, name);
+  fs.mkdirSync(path.join(dir, 'report'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'evidences'), { recursive: true });
+  return dir;
+}
+
+function classifyError(err) {
+  if (!err) return STATUS.FAIL;
+  if (err.name === 'BlockedError') return STATUS.BLOCKED;
+  if (err.name === 'VerificationError') return STATUS.FAIL;
+  const m = String(err.message || err);
+  if (/net::ERR_|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|browserType\.launch|Target (page, context or browser )?(has been )?closed|Browser has been closed|ERR_CERT|401 Unauthorized|503 Service/i.test(m)) return STATUS.BLOCKED;
+  return STATUS.FAIL;
+}
+
+function shortError(err) {
+  const m = String((err && err.message) || err || '').split('\n').filter((l) => l.trim() && !/^\s*at /.test(l));
+  return m.slice(0, 3).join(' ').replace(/\s+/g, ' ').slice(0, 400);
+}
+
+// ------------------------------------------------------------------------------------------
+class Run {
+  constructor(opts, parsed) {
+    this.opts = opts;
+    this.parsed = parsed;
+    this.testcaseFile = parsed.file;
+    this.startedAt = nowIso();
+    this.dir = opts.resultDir || makeResultDir(parsed.file);
+    this.reportDir = path.join(this.dir, 'report');
+    this.evidenceDir = path.join(this.dir, 'evidences');
+    this.seq = 0;
+    this.results = new Map(); // id -> case result
+    this.browser = null;
+    if (opts.analysisFile && fs.existsSync(opts.analysisFile)) {
+      fs.copyFileSync(opts.analysisFile, path.join(this.reportDir, 'pre-execution-analysis.md'));
+    } else if (opts.analysis) {
+      fs.writeFileSync(path.join(this.reportDir, 'pre-execution-analysis.md'), opts.analysis, 'utf8');
+    }
+    console.log(`📁 Result folder: ${this.dir}`);
+  }
+
+  findCase(idOrCase) {
+    if (idOrCase && typeof idOrCase === 'object') return idOrCase;
+    const c = this.parsed.cases.find((x) => x.id === idOrCase) ||
+      this.parsed.cases.find((x) => safeName(x.id).toLowerCase() === safeName(idOrCase).toLowerCase());
+    if (!c) throw new Error(`Test Case ID not found in testcase file: ${idOrCase}`);
+    return c;
+  }
+
+  /**
+   * Launch the browser. Without an explicit channel/executablePath, Chromium tries in order:
+   * Playwright's downloaded Chromium → installed Google Chrome → installed Microsoft Edge.
+   * So machines that cannot download browsers just use the Chrome/Edge already installed.
+   */
+  async getBrowser() {
+    if (this.browser) return this.browser;
+    const pw = loadPlaywright();
+    const b = this.opts.browser || {};
+    const name = b.name || 'chromium';
+    const type = pw[name];
+    const base = { headless: b.headless !== undefined ? b.headless : false, slowMo: b.slowMo || 0, ...(b.launchOptions || {}) };
+    const explicit = base.channel || base.executablePath || name !== 'chromium';
+    const candidates = explicit ? [base] : [base, { ...base, channel: 'chrome' }, { ...base, channel: 'msedge' }];
+    const errors = [];
+    for (const opt of candidates) {
+      try {
+        this.browser = await type.launch(opt);
+        this.launchOptions = opt;
+        this.browserType = type;
+        this.browserLabel = `${name}${opt.channel ? ` (${opt.channel})` : ''} ${this.browser.version()}`;
+        console.log(`🌐 Browser: ${this.browserLabel}`);
+        return this.browser;
+      } catch (e) { errors.push(`${opt.channel || name}: ${shortError(e).slice(0, 160)}`); }
+    }
+    throw new BlockedError(`No browser could be launched. Install Google Chrome or Microsoft Edge. Details: ${errors.join(' | ')}`);
+  }
+
+  /** Separate, non-recorded context used to render API/DB/AWS evidence images. */
+  async _renderContext() {
+    if (!this.renderCtx) {
+      const browser = await this.getBrowser();
+      this.renderCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    }
+    return this.renderCtx;
+  }
+
+  /** AWS identity of the assumed role (checked once per profile/region, shown on every AWS evidence). */
+  async _awsIdentity(opts) {
+    const key = `${opts.profile || ''}|${opts.region || ''}`;
+    this.awsIds = this.awsIds || {};
+    if (!this.awsIds[key]) {
+      this.awsIds[key] = await backend.aws.callerIdentity(opts);
+      console.log(`☁️  AWS identity: ${this.awsIds[key].text}`);
+    }
+    return this.awsIds[key];
+  }
+
+  /**
+   * Video mode: 'native' = Playwright recordVideo (needs Playwright's ffmpeg),
+   * 'screencast' = CDP screencast + MediaRecorder (no ffmpeg, Chromium-based browsers only).
+   * opts.videoMode: 'auto' (default) | 'native' | 'screencast'
+   */
+  async _openContext(baseOptions, videoOn, tmpVideoDir, viewport) {
+    const browser = await this.getBrowser();
+    const chromiumBased = (this.opts.browser && this.opts.browser.name ? this.opts.browser.name : 'chromium') === 'chromium';
+    if (!this.videoMode) {
+      const m = this.opts.videoMode || 'auto';
+      this.videoMode = m === 'auto' ? 'native' : m;
+      if (this.videoMode === 'screencast' && !chromiumBased) this.videoMode = 'native';
+    }
+    if (videoOn && this.videoMode === 'native') {
+      let ctx;
+      try {
+        ctx = await browser.newContext({ ...baseOptions, recordVideo: { dir: tmpVideoDir, size: viewport } });
+        const page = await ctx.newPage();
+        return { context: ctx, page, recorder: null };
+      } catch (e) {
+        if (ctx) await ctx.close().catch(() => {});
+        if (!chromiumBased || (this.opts.videoMode && this.opts.videoMode !== 'auto')) throw e;
+        console.log('   ℹ️  Playwright ffmpeg not available → recording video with Chrome screencast instead');
+        this.videoMode = 'screencast';
+      }
+    }
+    const context = await browser.newContext(baseOptions);
+    const page = await context.newPage();
+    let recorder = null;
+    if (videoOn && this.videoMode === 'screencast') {
+      if (!this.encoderHost) this.encoderHost = new EncoderHost(this.browserType, this.launchOptions);
+      recorder = new ScreencastRecorder(this.encoderHost);
+      await recorder.start(page, viewport);
+    }
+    return { context, page, recorder };
+  }
+
+  baseResult(c, status, reason) {
+    return {
+      seq: null, id: c.id, title: c.title, priority: c.priority || '', preconditions: c.preconditions || '', testData: c.testData || '',
+      expected: c.expected || '', status, reason: reason || '', actual: '', startedAt: null, endedAt: null, durationMs: 0,
+      evidenceFolder: null, video: null, screenshots: [], notes: [],
+      steps: (c.steps || []).map((s) => ({ no: s.no, action: s.action, data: s.data, expected: s.expected, actual: '', status: STATUS.NOT_RUN, reason: '', evidences: [], checks: [], timestamp: null })),
+      source: c.source,
+    };
+  }
+
+  /** Mark a testcase as intentionally excluded (no browser, no evidence folder). */
+  skip(idOrCase, reason = 'Excluded from this run') {
+    const c = this.findCase(idOrCase);
+    const r = this.baseResult(c, STATUS.SKIPPED, reason);
+    r.steps.forEach((s) => { s.status = STATUS.SKIPPED; });
+    r.endedAt = nowIso();
+    this.results.set(c.id, r);
+    console.log(`⏭️  ${c.id} SKIPPED — ${reason}`);
+  }
+
+  /** Mark a testcase as BLOCKED without executing (missing prerequisite/info/environment). */
+  block(idOrCase, reason) {
+    const c = this.findCase(idOrCase);
+    const r = this.baseResult(c, STATUS.BLOCKED, reason);
+    r.endedAt = nowIso();
+    this.results.set(c.id, r);
+    console.log(`⛔ ${c.id} BLOCKED — ${reason}`);
+  }
+
+  /**
+   * Execute one testcase in its own browser context with its own video.
+   * options: { video=true, caption=true, contextOptions, highlightMs }
+   */
+  async case(idOrCase, fn, options = {}) {
+    const c = this.findCase(idOrCase);
+    const seq = ++this.seq;
+    const folder = `case_${pad2(seq)}_${safeName(c.id)}`;
+    const dir = path.join(this.evidenceDir, folder);
+    fs.mkdirSync(dir, { recursive: true });
+    const r = this.baseResult(c, STATUS.NOT_RUN);
+    r.seq = seq; r.evidenceFolder = `evidences/${folder}`; r.startedAt = nowIso();
+    this.results.set(c.id, r);
+
+    const o = { ...(this.opts.caseDefaults || {}), ...options };
+    const videoOn = o.video !== false && this.opts.video !== false;
+    const viewport = (o.contextOptions && o.contextOptions.viewport) || (this.opts.contextOptions && this.opts.contextOptions.viewport) || { width: 1366, height: 768 };
+    const tmpVideoDir = path.join(dir, '.video_tmp');
+    const t0 = Date.now();
+    console.log(`\n▶️  [${seq}] ${c.id} — ${c.title}`);
+
+    let context; let page; let tc; let recorder = null;
+    try {
+      ({ context, page, recorder } = await this._openContext({
+        viewport,
+        baseURL: this.opts.baseURL,
+        ignoreHTTPSErrors: true,
+        ...(this.opts.contextOptions || {}),
+        ...(o.contextOptions || {}),
+      }, videoOn, tmpVideoDir, viewport));
+      if (o.caption !== false && this.opts.caption !== false) {
+        await context.addInitScript(hl.captionInitScript(), `${folder}`);
+      }
+      tc = new CaseRun(this, c, r, { dir, folder, page, context, highlightMs: o.highlightMs || this.opts.highlightMs || 700 });
+      await fn(tc);
+    } catch (err) {
+      // Error outside a step = setup / precondition problem → BLOCKED (unless a verification failed)
+      const st = err && err.name === 'VerificationError' ? STATUS.FAIL : STATUS.BLOCKED;
+      r.setupError = { status: st, reason: shortError(err) };
+      if (page) await this._failShot(page, dir, r, 'setup_fail').catch(() => {});
+      console.log(`   ⚠️  ${st}: ${shortError(err)}`);
+    } finally {
+      let video = null;
+      const vName = `execution_${safeName(c.id)}.webm`;
+      if (recorder) {
+        try { if (await recorder.stop(path.join(dir, vName))) r.video = vName; } catch (e) { r.notes.push(`Video not saved: ${shortError(e)}`); }
+      }
+      try { video = page && page.video(); } catch (_) { video = null; }
+      if (context) await context.close().catch(() => {});
+      if (video) {
+        try { await video.saveAs(path.join(dir, vName)); await video.delete().catch(() => {}); r.video = vName; } catch (e) { r.notes.push(`Video not saved: ${shortError(e)}`); }
+      }
+      fs.rmSync(tmpVideoDir, { recursive: true, force: true });
+    }
+
+    this._finalizeCase(r);
+    r.endedAt = nowIso(); r.durationMs = Date.now() - t0;
+    writeCaseEvidenceReport(path.join(dir, 'evidence-report.md'), r);
+    const icon = { PASS: '✅', FAIL: '❌', BLOCKED: '⛔', 'NOT RUN': '⚪', SKIPPED: '⏭️' }[r.status] || '';
+    console.log(`   ${icon} ${c.id}: ${r.status}${r.reason ? ' — ' + r.reason : ''}`);
+    return r;
+  }
+
+  async _failShot(page, dir, r, name) {
+    const file = `${name}.png`;
+    await page.screenshot({ path: path.join(dir, file), fullPage: false, timeout: 5000 });
+    r.screenshots.push({ file, label: 'Failure / setup error state', step: null, timestamp: nowIso() });
+  }
+
+  _finalizeCase(r) {
+    const st = r.steps.map((s) => s.status);
+    const executed = r.steps.filter((s) => s.status !== STATUS.NOT_RUN);
+    if (st.includes(STATUS.FAIL)) {
+      r.status = STATUS.FAIL;
+      const s = r.steps.find((x) => x.status === STATUS.FAIL); r.reason = `Step ${s.no}: ${s.reason}`;
+    } else if (r.setupError && r.setupError.status === STATUS.FAIL) {
+      r.status = STATUS.FAIL; r.reason = r.setupError.reason;
+    } else if (st.includes(STATUS.BLOCKED)) {
+      r.status = STATUS.BLOCKED;
+      const s = r.steps.find((x) => x.status === STATUS.BLOCKED); r.reason = `Step ${s.no}: ${s.reason}`;
+    } else if (r.setupError) {
+      r.status = STATUS.BLOCKED; r.reason = `Precondition/setup: ${r.setupError.reason}`;
+    } else if (!r.steps.length) {
+      r.status = STATUS.BLOCKED; r.reason = 'Testcase has no steps to verify';
+    } else if (executed.length === r.steps.length) {
+      r.status = STATUS.PASS;
+    } else if (!executed.length) {
+      r.status = STATUS.NOT_RUN; r.reason = 'No step was executed';
+    } else {
+      r.status = STATUS.BLOCKED;
+      r.reason = `Steps not executed: ${r.steps.filter((s) => s.status === STATUS.NOT_RUN).map((s) => s.no).join(', ')}`;
+    }
+    if (!r.actual) {
+      const last = [...r.steps].reverse().find((s) => s.actual);
+      r.actual = r.status === STATUS.PASS ? (last ? last.actual : 'All expected results verified')
+        : r.steps.filter((s) => s.actual && s.status !== STATUS.PASS).map((s) => `Step ${s.no}: ${s.actual}`).join('\n') || r.reason;
+    }
+  }
+
+  /** Close browser, mark untouched cases NOT RUN and write every report. */
+  async finish(extra = {}) {
+    if (this.browser) await this.browser.close().catch(() => {});
+    if (this.renderCtx) await this.renderCtx.close().catch(() => {});
+    if (this.encoderHost) await this.encoderHost.close();
+    for (const c of this.parsed.cases) {
+      if (!this.results.has(c.id)) this.results.set(c.id, this.baseResult(c, STATUS.NOT_RUN, 'Not executed in this run'));
+    }
+    const ordered = this.parsed.cases.map((c) => this.results.get(c.id));
+    const data = {
+      run: {
+        folder: this.dir, testcaseFile: this.testcaseFile, inputFormat: this.parsed.format,
+        startedAt: this.startedAt, endedAt: nowIso(), baseURL: this.opts.baseURL || '',
+        browser: this.browserLabel || (this.opts.browser && this.opts.browser.name) || 'chromium', videoMode: this.videoMode || '', awsIdentity: this.awsIds ? Object.values(this.awsIds).map((x) => x.text).join('; ') : '', environment: this.opts.environment || '',
+        parserWarnings: this.parsed.warnings, analysisReport: fs.existsSync(path.join(this.reportDir, 'pre-execution-analysis.md')) ? 'pre-execution-analysis.md' : null,
+        ...extra,
+      },
+      summary: summarize(ordered),
+      cases: ordered,
+    };
+    const files = await writeAllReports(this.dir, data, this.parsed);
+    console.log('\n================ SUMMARY ================');
+    const s = data.summary;
+    console.log(`Total ${s.total} | PASS ${s.PASS} | FAIL ${s.FAIL} | BLOCKED ${s.BLOCKED} | SKIPPED ${s.SKIPPED} | NOT RUN ${s['NOT RUN']} | Pass rate ${s.passRate}`);
+    console.log(`📁 ${this.dir}`);
+    files.forEach((f) => console.log(`   📄 ${path.relative(this.dir, f)}`));
+    return { dir: this.dir, summary: s, files };
+  }
+}
+
+function summarize(cases) {
+  const s = { total: cases.length, PASS: 0, FAIL: 0, BLOCKED: 0, SKIPPED: 0, 'NOT RUN': 0 };
+  cases.forEach((c) => { s[c.status] = (s[c.status] || 0) + 1; });
+  const executed = s.PASS + s.FAIL + s.BLOCKED;
+  s.executed = executed;
+  s.passRate = executed ? `${((s.PASS / executed) * 100).toFixed(1)}%` : '0%';
+  return s;
+}
+
+// ------------------------------------------------------------------------------------------
+class CaseRun {
+  constructor(run, c, r, ctx) {
+    this.run = run; this.case = c; this.result = r;
+    this.id = c.id; this.dir = ctx.dir; this.folder = ctx.folder;
+    this.page = ctx.page; this.context = ctx.context; this.highlightMs = ctx.highlightMs;
+    this.halted = false; // set after a FAIL/BLOCKED step → remaining steps NOT RUN
+  }
+
+  /** Add a step that exists in the script but not in the testcase (e.g. split step). */
+  _stepRecord(no, info) {
+    let s = this.result.steps.find((x) => String(x.no) === String(no));
+    if (!s) {
+      s = { no, action: '', data: '', expected: '', actual: '', status: STATUS.NOT_RUN, reason: '', evidences: [], checks: [], timestamp: null };
+      this.result.steps.push(s);
+      this.result.steps.sort((a, b) => Number(a.no) - Number(b.no));
+    }
+    if (info.action) s.action = info.action;
+    if (info.expected !== undefined) s.expected = info.expected;
+    return s;
+  }
+
+  /**
+   * Run one testcase step.
+   *   tc.step(2, async (ev) => {...})
+   *   tc.step({ no: 2, action: 'Click Login', expected: 'Dashboard is shown' }, async (ev) => {...})
+   * The function may return a string = actual observed result.
+   */
+  async step(noOrInfo, fn) {
+    const info = typeof noOrInfo === 'object' ? noOrInfo : { no: noOrInfo };
+    const s = this._stepRecord(info.no, info);
+    if (this.halted) { s.status = STATUS.NOT_RUN; s.reason = 'Previous step did not pass'; return s; }
+    s.timestamp = nowIso();
+    await hl.setCaption(this.page, `${this.folder} • Step ${s.no}`);
+    const ev = new StepEvidence(this, s);
+    try {
+      const ret = await fn(ev);
+      if (typeof ret === 'string' && ret) s.actual = ret;
+      if (s.expected && s.expected.trim() && !s.checks.length) {
+        s.status = STATUS.BLOCKED;
+        s.reason = 'Expected result was not verified automatically (no check recorded) — manual verification required';
+      } else if (s.checks.some((k) => !k.ok)) {
+        s.status = STATUS.FAIL; s.reason = s.checks.filter((k) => !k.ok).map((k) => k.description).join('; ');
+        this.halted = true;
+      } else {
+        s.status = STATUS.PASS;
+      }
+      if (!s.actual) s.actual = s.checks.map((k) => (k.actual ? `${k.description}: ${k.actual}` : k.description)).join('\n');
+    } catch (err) {
+      s.status = classifyError(err);
+      s.reason = err.name === 'VerificationError' || err.name === 'BlockedError' ? err.message : `${s.status === STATUS.BLOCKED ? 'Environment/execution error' : 'Action failed'}: ${shortError(err)}`;
+      if (!s.actual) {
+        s.actual = err.name === 'VerificationError' && s.checks.length
+          ? s.checks.map((k) => `${k.description}: ${k.ok ? 'OK' : (k.actual || k.detail || 'not met')}`).join('\n')
+          : s.reason;
+      }
+      this.halted = true;
+      // verification helpers already captured their own FAILED screenshot
+      if (err.name !== 'VerificationError') try {
+        const file = `step_${pad2(s.no)}_fail.png`;
+        await this.page.screenshot({ path: path.join(this.dir, file), timeout: 5000 });
+        s.evidences.push(file);
+        this.result.screenshots.push({ file, label: `Step ${s.no} ${s.status} state`, step: s.no, timestamp: nowIso() });
+      } catch (_) { /* page may be closed */ }
+      await hl.clearHighlights(this.page);
+    }
+    console.log(`   • Step ${s.no}: ${s.status}${s.reason ? ' — ' + s.reason : ''}`);
+    return s;
+  }
+
+  note(text) { this.result.notes.push(text); }
+  setActual(text) { this.result.actual = text; }
+}
+
+// ------------------------------------------------------------------------------------------
+class StepEvidence {
+  constructor(tc, s) { this.tc = tc; this.s = s; this.page = tc.page; this.shots = 0; }
+
+  _record(file, label) {
+    this.s.evidences.push(file);
+    this.tc.result.screenshots.push({ file, label, step: this.s.no, timestamp: nowIso() });
+  }
+
+  /** step_02.png, step_02_2.png, step_02_3.png … (label/description is kept in the evidence report). */
+  _shotName() {
+    this.shots += 1;
+    return `step_${pad2(this.s.no)}${this.shots > 1 ? '_' + this.shots : ''}.png`;
+  }
+
+  /** Navigate (relative URLs use baseURL). */
+  async goto(url, opts = {}) {
+    try {
+      return await this.page.goto(url, { waitUntil: 'domcontentloaded', ...opts });
+    } catch (e) {
+      throw new BlockedError(`Cannot open ${url}: ${shortError(e)}`);
+    }
+  }
+
+  /** Highlight (orange) → optional screenshot → click. Highlight is visible in the video. */
+  async click(locator, { screenshot = false, label = 'click', clickOptions = {} } = {}) {
+    const h = await hl.drawHighlight(locator, { color: hl.COLORS.click, label });
+    await this.page.waitForTimeout(this.tc.highlightMs);
+    if (screenshot) {
+      const file = this._shotName(typeof screenshot === 'string' ? screenshot : 'click');
+      await this.page.screenshot({ path: path.join(this.tc.dir, file) });
+      this._record(file, `Click: ${label}`);
+    }
+    await locator.first().click(clickOptions);
+    await this.page.waitForTimeout(250);
+    await hl.removeHighlight(h);
+  }
+
+  /** Highlight (blue) → fill. */
+  async fill(locator, value, { label = 'input', mask = false } = {}) {
+    const h = await hl.drawHighlight(locator, { color: hl.COLORS.input, label });
+    await locator.first().fill(String(value));
+    await this.page.waitForTimeout(Math.min(400, this.tc.highlightMs));
+    await hl.removeHighlight(h);
+    if (mask) this.s.data = '******';
+  }
+
+  /** Draw a highlight that stays until removed (ev.unhighlight / screenshot cleanup). */
+  async highlight(locator, { color = hl.COLORS.target, shape = 'rect', label = '' } = {}) {
+    return hl.drawHighlight(locator, { color, shape, label });
+  }
+  async unhighlight(h) { return hl.removeHighlight(h); }
+
+  /**
+   * Screenshot with optional highlighted targets.
+   *   ev.screenshot('result', { highlight: locator | [locators], shape: 'circle', color: '#00c853', fullPage })
+   */
+  async screenshot(label = '', { highlight, shape = 'rect', color = hl.COLORS.target, fullPage = false, targetLabel = '' } = {}) {
+    const targets = highlight ? (Array.isArray(highlight) ? highlight : [highlight]) : [];
+    const hs = [];
+    for (const t of targets) hs.push(await hl.drawHighlight(t, { color, shape, label: targetLabel }));
+    if (targets.length) await this.page.waitForTimeout(Math.min(500, this.tc.highlightMs));
+    const file = this._shotName('');
+    await this.page.screenshot({ path: path.join(this.tc.dir, file), fullPage });
+    for (const h of hs) await hl.removeHighlight(h);
+    this._record(file, label || `Step ${this.s.no}`);
+    return file;
+  }
+
+  // ----------------------------------------------------------------- verifications
+  _check(description, ok, actual, detail) {
+    this.s.checks.push({ description, ok, actual: actual || '', detail: detail || '', timestamp: nowIso() });
+    if (!ok) throw new VerificationError(`${description} — actual: ${actual || detail || 'not met'}`);
+  }
+
+  /**
+   * Generic verification. fn returns true/false, or { ok, actual }, or throws.
+   *   await ev.verify('Total equals 3', async () => (await rows.count()) === 3);
+   */
+  async verify(description, fn, { screenshot = false, highlight, shape = 'rect' } = {}) {
+    let ok = false; let actual = ''; let detail = '';
+    try {
+      const v = typeof fn === 'function' ? await fn() : fn;
+      if (v && typeof v === 'object' && 'ok' in v) { ok = !!v.ok; actual = v.actual || ''; } else ok = !!v;
+    } catch (e) { ok = false; detail = shortError(e); }
+    if (screenshot || !ok) {
+      await this.screenshot(`${ok ? 'Verified' : 'FAILED'}: ${description}`, { highlight, shape, color: ok ? hl.COLORS.target : hl.COLORS.fail }).catch(() => {});
+    }
+    this._check(description, ok, actual, detail);
+  }
+
+  async expectVisible(locator, description, { timeout = 10000, screenshot = true, shape = 'rect' } = {}) {
+    let ok = true; let detail = '';
+    try { await locator.first().waitFor({ state: 'visible', timeout }); } catch (e) { ok = false; detail = 'element not visible'; }
+    if (screenshot || !ok) await this.screenshot(`${ok ? 'Verified' : 'FAILED'}: ${description}`, ok ? { highlight: locator, shape } : {}).catch(() => {});
+    this._check(description, ok, ok ? 'Displayed' : 'Not displayed', detail);
+  }
+
+  async expectHidden(locator, description, { timeout = 10000, screenshot = true } = {}) {
+    let ok = true;
+    try { await locator.first().waitFor({ state: 'hidden', timeout }); } catch (_) { ok = false; }
+    if (screenshot || !ok) await this.screenshot(`${ok ? 'Verified' : 'FAILED'}: ${description}`, ok ? {} : { highlight: locator, color: hl.COLORS.fail }).catch(() => {});
+    this._check(description, ok, ok ? 'Not displayed' : 'Still displayed');
+  }
+
+  /** text: string (contains) or RegExp. */
+  async expectText(locator, text, description, { timeout = 10000, screenshot = true, exact = false } = {}) {
+    const deadline = Date.now() + timeout; let actual = ''; let ok = false;
+    while (Date.now() < deadline) {
+      try { actual = ((await locator.first().innerText({ timeout: 1000 })) || '').trim(); } catch (_) { actual = ''; }
+      ok = text instanceof RegExp ? text.test(actual) : (exact ? actual === String(text) : actual.includes(String(text)));
+      if (ok) break;
+      await this.page.waitForTimeout(250);
+    }
+    if (screenshot || !ok) await this.screenshot(`${ok ? 'Verified' : 'FAILED'}: ${description}`, { highlight: locator, color: ok ? hl.COLORS.target : hl.COLORS.fail }).catch(() => {});
+    this._check(description || `Text "${text}"`, ok, `"${actual.slice(0, 200)}"`);
+  }
+
+  async expectUrl(pattern, description, { timeout = 10000, screenshot = true } = {}) {
+    let ok = true;
+    try { await this.page.waitForURL(pattern, { timeout }); } catch (_) { ok = false; }
+    if (screenshot || !ok) await this.screenshot(`${ok ? 'Verified' : 'FAILED'}: ${description}`).catch(() => {});
+    this._check(description, ok, this.page.url());
+  }
+
+  /** Image is visible AND actually loaded (naturalWidth > 0). Highlighted with a green outline/circle. */
+  async expectImageLoaded(locator, description, { timeout = 10000, shape = 'rect' } = {}) {
+    let ok = false; let actual = '';
+    try {
+      await locator.first().waitFor({ state: 'visible', timeout });
+      const info = await locator.first().evaluate(async (img) => {
+        if (img.tagName !== 'IMG') {
+          const bg = getComputedStyle(img).backgroundImage;
+          return { ok: !!bg && bg !== 'none', actual: `background-image: ${bg}` };
+        }
+        if (!img.complete) await new Promise((r) => { img.onload = r; img.onerror = r; setTimeout(r, 5000); });
+        const src = img.currentSrc || img.src; return { ok: img.naturalWidth > 0, actual: `${img.naturalWidth > 0 ? 'Image loaded' : 'Image NOT loaded'} (${img.naturalWidth}x${img.naturalHeight}) src=${src.length > 80 ? src.slice(0, 77) + '...' : src}` };
+      });
+      ok = info.ok; actual = info.actual;
+    } catch (e) { actual = shortError(e); }
+    await this.screenshot(`${ok ? 'Verified' : 'FAILED'}: ${description}`, { highlight: locator, shape, color: ok ? hl.COLORS.target : hl.COLORS.fail }).catch(() => {});
+    this._check(description, ok, actual);
+  }
+
+  async expectCount(locator, n, description, { timeout = 10000, screenshot = true } = {}) {
+    const deadline = Date.now() + timeout; let c = -1;
+    while (Date.now() < deadline) { c = await locator.count(); if (c === n) break; await this.page.waitForTimeout(250); }
+    if (screenshot || c !== n) await this.screenshot(`${c === n ? 'Verified' : 'FAILED'}: ${description}`).catch(() => {});
+    this._check(description, c === n, `count=${c}`);
+  }
+
+  /** Record a check done by the agent itself (e.g. API response, downloaded file). */
+  record(description, ok, actual) { this._check(description, !!ok, actual); }
+
+  // ----------------------------------------------------------------- backend evidence (API / DB / AWS)
+  /**
+   * Shared finisher: render PNG (+ overlay in the video), save attachments, record checks.
+   * attachments: [{ suffix: 'api.json', content: string|Buffer }]
+   */
+  async _backend(html, attachments, results, label, overlayMs) {
+    const png = this._shotName();
+    const base = png.replace(/\.png$/, '');
+    const ctx = await this.tc.run._renderContext();
+    await backend.render.renderToPng(ctx, html, path.join(this.tc.dir, png));
+    this._record(png, label);
+    for (const a of attachments) {
+      const f = `${base}_${a.suffix}`;
+      fs.writeFileSync(path.join(this.tc.dir, f), a.content);
+      this.s.evidences.push(f);
+    }
+    const ms = overlayMs !== undefined ? overlayMs : (this.tc.run.opts.overlayMs !== undefined ? this.tc.run.opts.overlayMs : 1500);
+    await backend.render.showOverlay(this.page, html, ms);
+    const ts = nowIso();
+    results.forEach((r) => this.s.checks.push({ description: r.description, ok: r.ok, actual: r.sensitive ? '***' : r.actual, detail: '', timestamp: ts }));
+    const bad = results.filter((r) => !r.ok);
+    if (bad.length) throw new VerificationError(bad.map((r) => `${r.description} — actual: ${r.sensitive ? '***' : r.actual}`).join('; '));
+  }
+
+  _caption(kind) { return `${this.tc.folder} • Step ${this.s.no} • ${kind} • ${nowIso()}`; }
+
+  _apiAttachment(call) {
+    const { maskDeep } = backend.checks;
+    const clean = (x) => ({ ...x, headers: maskDeep(x.headers), body: maskDeep(x.body), bodyJson: undefined, raw: undefined });
+    return { suffix: 'api.json', content: JSON.stringify({ ...call, request: clean(call.request), response: clean(call.response) }, null, 2) };
+  }
+
+  _apiData(call) {
+    return { ...call, request: { ...call.request, body: call.request.body }, response: { ...call.response, body: call.response.body, raw: undefined } };
+  }
+
+  /**
+   * Call an API directly and verify payload/response.
+   *   const res = await ev.api({ method: 'POST', url: '/api/login', json: { email } }, { expect: [
+   *     { path: 'status', equals: 200 }, { path: 'response.body.data.id', exists: true } ] });
+   * Shares cookies with the testcase browser (logged-in session). Returns the call object.
+   */
+  async api(spec, { expect = [], label, overlayMs } = {}) {
+    let call;
+    try { call = await backend.api.callApi(this.tc.context.request, spec); } catch (e) {
+      throw new BlockedError(`API request failed: ${shortError(e)}`);
+    }
+    const results = backend.checks.evaluate(this._apiData(call), expect);
+    const html = backend.render.apiHtml(call, results, this._caption('API'));
+    await this._backend(html, [this._apiAttachment(call)], results, label || `API ${call.method} ${call.url} → ${call.status}`, overlayMs);
+    return call;
+  }
+
+  /**
+   * Catch the API request the UI sends during `action` and verify its payload and response.
+   *   const call = await ev.captureApi('/api/orders', () => ev.click(page.getByRole('button', { name: 'Save' })), {
+   *     method: 'POST', expect: [{ path: 'request.body.quantity', equals: 2 }, { path: 'status', equals: 201 }] });
+   * match: URL substring, glob ("** /api/orders*"), RegExp or (request) => boolean.
+   */
+  async captureApi(match, action, { method, expect = [], label, timeout = 20000, overlayMs } = {}) {
+    let call;
+    try { call = await backend.api.captureApi(this.page, match, action, { method, timeout }); } catch (e) {
+      if (/Timeout/i.test(e.message)) {
+        this._check(`UI sends ${method || ''} request matching ${match}`.replace(/\s+/g, ' '), false, `no matching request within ${timeout} ms`);
+      }
+      throw e;
+    }
+    const results = backend.checks.evaluate(this._apiData(call), expect);
+    const html = backend.render.apiHtml(call, results, this._caption('API (captured)'));
+    await this._backend(html, [this._apiAttachment(call)], results, label || `API ${call.method} ${call.url} → ${call.status} (from UI)`, overlayMs);
+    return call;
+  }
+
+  /**
+   * Query the database and verify the result (read-only by default).
+   *   await ev.sql('SELECT status FROM orders WHERE id = ?', { connection: 'stg', params: [id], expect: [
+   *     { path: 'rowCount', equals: 1 }, { path: 'rows[0].status', equals: 'PAID' } ] });
+   * connection: profile name (~/.playwright-runtest-evidences/db-<name>.env, filled in by the user) — defaults to createRun({ db }).
+   */
+  async sql(query, { connection, params = [], expect = [], label, maxRows = 200, allowWrite = false, timeout, overlayMs } = {}) {
+    const conn = connection || this.tc.run.opts.db;
+    if (!conn) throw new BlockedError('No DB connection given (ev.sql(..., { connection: "<name>" }) or createRun({ db: "<name>" }))');
+    let q;
+    try { q = await backend.db.runQuery(conn, query, { params, allowWrite, timeoutMs: timeout }); } catch (e) {
+      if (e.blocked) throw new BlockedError(`Database: ${shortError(e)}`);
+      throw new BlockedError(`SQL error: ${shortError(e)}`);
+    }
+    const results = backend.checks.evaluate({ rowCount: q.rowCount, rows: q.rows, columns: q.columns, durationMs: q.durationMs }, expect);
+    const html = backend.render.sqlHtml(q, results, this._caption('DB'), maxRows);
+    await this._backend(html, [
+      { suffix: 'sql.csv', content: backend.db.toCsv(q) },
+      { suffix: 'sql.json', content: JSON.stringify({ connection: q.label, sql: q.sql, params: q.params, rowCount: q.rowCount, columns: q.columns, rows: backend.checks.maskDeep(q.rows), durationMs: q.durationMs }, null, 2) },
+    ], results, label || `DB ${q.label}: ${q.rowCount} row(s)`, overlayMs);
+    return q;
+  }
+
+  /**
+   * Run an AWS CLI command with the role the user assumed, and verify the output (read-only by default).
+   *   await ev.aws(['s3api', 'head-object', '--bucket', 'b', '--key', 'k.csv'], { expect: [{ path: 'output.ContentLength', gt: 0 }] });
+   * Check paths: exitCode, output (parsed JSON), stdout, stderr, durationMs. Without an exitCode check, exitCode 0 is required.
+   */
+  async aws(args, { expect = [], label, profile, region, allowWrite = false, allowFailure = false, timeout = 60000, overlayMs } = {}) {
+    const o = { ...(this.tc.run.opts.aws || {}) };
+    const prof = profile || o.profile; const reg = region || o.region;
+    let identity;
+    try { identity = await this.tc.run._awsIdentity({ profile: prof, region: reg }); } catch (e) { throw new BlockedError(shortError(e)); }
+    let r;
+    try { r = await backend.aws.runAws(args, { profile: prof, region: reg, timeoutMs: timeout, allowWrite }); } catch (e) {
+      throw new BlockedError(`AWS CLI: ${shortError(e)}`);
+    }
+    r.identity = identity.text;
+    const checks = (!allowFailure && !expect.some((c) => c.path === 'exitCode')) ? [{ path: 'exitCode', equals: 0, description: 'Command succeeded (exit code 0)' }, ...expect] : expect;
+    const results = backend.checks.evaluate({ exitCode: r.exitCode, output: r.json, stdout: r.stdout, stderr: r.stderr, durationMs: r.durationMs }, checks);
+    const html = backend.render.awsHtml(r, results, this._caption('AWS'));
+    await this._backend(html, [
+      { suffix: 'aws.txt', content: `# role: ${identity.text}\n$ ${r.commandLine}\n# exit ${r.exitCode} (${r.durationMs} ms)\n\n${r.json !== undefined ? JSON.stringify(r.jsonMasked, null, 2) : r.stdoutMasked}\n${r.stderrMasked ? '\n# stderr\n' + r.stderrMasked : ''}` },
+    ], results, label || `AWS ${args.slice(0, 2).join(' ')} (exit ${r.exitCode})`, overlayMs);
+    return r;
+  }
+
+  /** Stop this testcase as BLOCKED (missing prerequisite, data, account, environment...). */
+  block(reason) { throw new BlockedError(reason); }
+
+  actual(text) { this.s.actual = text; }
+  note(text) { this.tc.result.notes.push(`Step ${this.s.no}: ${text}`); }
+}
+
+// ------------------------------------------------------------------------------------------
+async function createRun(opts = {}) {
+  if (!opts.testcaseFile) throw new Error('createRun: testcaseFile is required');
+  const parsed = opts.parsed || await parseTestcases(opts.testcaseFile);
+  if (!parsed.cases.length) throw new Error(`No testcase found in ${parsed.file}. ${parsed.warnings.join(' ')}`);
+  return new Run(opts, parsed);
+}
+
+module.exports = { createRun, makeResultDir, STATUS, BlockedError, VerificationError, summarize };

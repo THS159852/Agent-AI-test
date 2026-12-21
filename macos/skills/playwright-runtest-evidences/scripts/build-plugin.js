@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * Maintainer script: build the Claude Code plugin version of this skill.
+ *
+ *   node scripts/build-plugin.js [outDir]
+ *   default outDir: <repo>/plugins/playwright-runtest-evidences   (F:/Vietlink/skills/plugins/...)
+ *
+ * Layout produced:
+ *   <outDir>/.claude-plugin/plugin.json
+ *   <outDir>/skills/playwright-runtest-evidences/   ← copy of this skill (without node_modules)
+ *
+ * Only <outDir>/skills/playwright-runtest-evidences is replaced; nothing else is deleted.
+ */
+const fs = require('fs');
+const path = require('path');
+
+const NAME = 'playwright-runtest-evidences';
+const skillDir = path.join(__dirname, '..');
+const outDir = path.resolve(process.argv[2] || path.join(skillDir, '..', '..', 'plugins', NAME));
+const pkg = require(path.join(skillDir, 'package.json'));
+
+if (!fs.existsSync(path.join(skillDir, 'lib', 'vendor', 'playwright-core', 'package.json'))) {
+  console.error('lib/vendor is missing — run `node scripts/build-vendor.js` first.'); process.exit(1);
+}
+
+const target = path.join(outDir, 'skills', NAME);
+fs.rmSync(target, { recursive: true, force: true });
+fs.mkdirSync(target, { recursive: true });
+const SKIP = new Set(['node_modules', '.git', 'package-lock.json']);
+fs.cpSync(skillDir, target, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) });
+
+fs.mkdirSync(path.join(outDir, '.claude-plugin'), { recursive: true });
+fs.writeFileSync(path.join(outDir, '.claude-plugin', 'plugin.json'), JSON.stringify({
+  name: NAME,
+  version: pkg.version,
+  description: 'Run QA testcases (xlsx/csv/md/json) and collect evidences for UI, API (payload + response), database (MySQL/PostgreSQL, read-only) and AWS CLI (assumed role) checks: highlighted screenshots, rendered API/DB/AWS evidence, one video per case, reports in result_runtest_ddmm_hhmm next to the testcase file. Works offline: needs only Node.js >= 18 and Chrome/Edge.',
+}, null, 2) + '\n', 'utf8');
+
+console.log(`Plugin built → ${outDir}`);

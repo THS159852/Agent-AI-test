@@ -1,0 +1,18 @@
+---
+description: QA skills live in skills/ (and .claude/skills/)
+alwaysApply: true
+---
+
+# QA skill pack location
+
+All tester skills, the QA router, and QA docs live under **`skills/`**, **`agents/`**, and **`docs/`**. MCP servers are configured in `.mcp.json` at the repository root.
+
+```
+skills/<name>/SKILL.md
+agents/qa-agent-router.md
+docs/QA_GLOBAL_RULES.md
+```
+
+When a skill file says `docs/` or `skills/`, resolve them from the repository root.
+
+If the user pastes a Backlog issue key or URL, read `skills/backlog-qa/SKILL.md` first, then the matching skill under `skills/`.

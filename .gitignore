@@ -18,11 +18,17 @@ credentials.json
 # Logs
 *.log
 
-# Local Cursor install copies (if ever created inside repo)
-.cursor/
+# Optional local Backlog env file (never commit)
+.backlog-mcp.env
 
 # MCP runtime artifacts
 node_modules/
 browser-check-reports/
 .auth-sessions/
 **/evidences/
+
+# Not used any more (MCP config is .mcp.json in each edition)
+.cursor/
+
+# Claude Code personal settings
+**/.claude/settings.local.json

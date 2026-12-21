@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "playwright-browser-check": {
+      "command": "node",
+      "args": ["agents/mcps/mcp-playwright-browser-check/dist/server.mjs"]
+    },
+    "backlog-readonly": {
+      "command": "npx",
+      "args": ["-y", "backlog-readonly-mcp"],
+      "env": {
+        "BACKLOG_DOMAIN": "",
+        "BACKLOG_API_KEY": "",
+        "BACKLOG_DEFAULT_PROJECT": ""
+      }
+    }
+  }
+}

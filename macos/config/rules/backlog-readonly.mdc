@@ -1,0 +1,19 @@
+---
+description: Backlog is read-only — explain, clarify, estimate; never write
+alwaysApply: true
+---
+
+# Backlog: read only
+
+When the user pastes a Backlog issue key or URL, read `skills/backlog-qa/SKILL.md` or `.claude/skills/backlog-qa/SKILL.md` first, then:
+
+- Clarify requirements
+- Explain the request in plain language
+- Estimate effort if asked
+- List gaps, risks, and questions for the user
+
+Never call tools that create, update, delete, change status, or comment on Backlog.
+
+If a write tool appears, stop and tell the user this workspace is read-only.
+
+Do not treat "approve", "OK", or "làm đi" as permission to change Backlog.
