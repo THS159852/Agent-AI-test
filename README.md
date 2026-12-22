@@ -21,6 +21,17 @@ Each edition is self-contained:
 
 Full guides: [`windows/README.vi.md`](windows/README.vi.md) · [`macos/README.vi.md`](macos/README.vi.md) (Tiếng Việt) — [`windows/README.md`](windows/README.md) · [`macos/README.md`](macos/README.md) (English).
 
+## Playwright test execution skills
+
+- **playwright-runtest-evidences** — runs testcases (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) on PC Chrome / Edge:
+  UI, API, DB, AWS, email and language checks, evidence (screenshots, video, API / DB / AWS images), OK / NG / BLOCKED /
+  CNT / Q&A / Retest statuses, Backlog-ready bug reports, retest of NG cases, comparison with the previous run, HTML /
+  Excel reports.
+- **playwright-mobile-evidences** — the same on Android / iOS phones and tablets, portrait and landscape (emulated).
+
+What each skill can do, in detail: [windows/README.md](windows/README.md#playwright-test-execution-skills) ·
+[windows/README.vi.md](windows/README.vi.md#skill-chạy-test-bằng-playwright) (Tiếng Việt).
+
 ## Maintaining the pack
 
 Everything lives in this repo — including `playwright-runtest-evidences` — so there is one place to edit and one history.

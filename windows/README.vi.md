@@ -70,6 +70,61 @@ windows/                      ← bản Windows, mở Claude Code tại đây
 | **playwright-runtest-evidences** | **Chạy testcase (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) và lấy evidence: UI, API (payload + response), DB (MySQL/PostgreSQL), AWS CLI, email, đa ngôn ngữ; tự soạn bug Backlog cho case FAIL** — hướng dẫn: `skills/playwright-runtest-evidences/guide.md` |
 | **playwright-mobile-evidences** | **Chạy testcase trên Mobile / Tablet: Android + iOS, xoay dọc + ngang** — hướng dẫn: `skills/playwright-mobile-evidences/guide.md` |
 
+## Skill chạy test bằng Playwright
+
+Hai skill chạy testcase trên browser thật và lấy evidence giúp bạn. Bạn đưa file testcase và URL; skill phân tích, chạy,
+kiểm tra từng expected result, chụp evidence, viết report và bug report.
+
+### playwright-runtest-evidences — chạy testcase trên PC (Chrome / Edge)
+
+| Hạng mục | Làm được gì |
+|---|---|
+| **File testcase** | Excel (.xlsx / .ods), CSV, Markdown / .txt, JSON, Word (.docx), HTML, Backlog Documents / Wiki — tự nhận định dạng. File gốc không bao giờ bị sửa |
+| **Trước khi chạy** | Phân tích testcase với requirement / source code: step chưa rõ, thiếu data, rủi ro — báo trước |
+| **Case nào được chạy** | Cột Status: trống / Open / In progress → chạy; Blocked, CNT, Q&A, bug chờ retest → không chạy, lý do ghi vào cột Notes. Phạm vi: happy case (mặc định) hoặc full regression (thêm case error message) |
+| **Kiểm tra UI** | Click, nhập form (đủ các block, mọi select / date), check đủ button, message, hình ảnh, layout; step thiếu thì tự suy ra từ màn hình (ghi "Inferred") |
+| **Test data** | Data giả tiếng Anh ("VL Test …"), file data cho API / AWS theo từng case, `.env`, `curl.txt` |
+| **Upload file** | Ma trận định dạng (jpg, png, gif, pdf, docx…) với file mẫu tự tạo, hợp lệ và không hợp lệ |
+| **API** | Request payload + response (status, body, schema), cả request bắt được từ UI |
+| **Database** | MySQL / PostgreSQL, chỉ đọc: query sau khi tạo / sửa / xoá, `queries.txt` theo từng case |
+| **AWS** | AWS CLI bằng assumed role, chỉ đọc (S3, SQS, Lambda, CloudWatch log…), evidence đủ luồng |
+| **CMS → Frontend** | Data tạo ở CMS được kiểm tra trên website / app — chỉ khi testcase yêu cầu |
+| **Email** | Mail nhận qua Mailpit / MailHog: người nhận, tiêu đề, nội dung, ảnh hiển thị mail |
+| **Ngôn ngữ** | JA / EN / VI: key chưa dịch, chữ chưa dịch, lỗi font, chữ bị cắt |
+| **Đăng nhập** | Form login, OAuth / SSO, HTTP Basic Auth (bạn tự nhập vào form nhỏ; không có thì nhấn Enter 2 lần) |
+| **Thông tin bí mật** | Password, token, key trên màn hình được che trong ảnh và video |
+| **Evidence** | Ảnh từng step có highlight, ảnh evidence API / DB / AWS / email, 1 video mỗi case, `evidence-report.md` |
+| **Status** | **OK**, **NG** (có bug), **BLOCKED**, **CNT** (không test), **Q&A** (chờ PM / khách hàng), **Retest** (bug chờ fix) — theo case và theo step |
+| **Bug report** | Mỗi case NG có `bug/case_XX_ID/bug_1/`: nội dung tiếng Anh copy dán lên Backlog (title `[BUG][Chức năng][Platform] …`, lỗi ở đâu: UI / API / DB / AWS / Email, các step có đánh dấu step lỗi, expected result sau khi fix, checklist retest) + evidence. Retest vẫn lỗi → `bug_2_retest/` … là comment ngắn cho ticket cũ |
+| **Retest / chạy tiếp** | Chỉ retest case NG; chạy tiếp lần chạy bị dừng giữa chừng trong cùng folder |
+| **So sánh** | Với lần chạy trước: NG mới, đã fix, vẫn NG, màn hình thay đổi (visual diff) |
+| **Report** | `index.html` (lọc, ảnh nhỏ, video), `summary.md`, `results.json`, `evidence.xlsx` (mỗi case 1 sheet có ảnh), file kết quả testcase cùng định dạng với file đầu vào, gợi ý cập nhật testcase |
+
+### playwright-mobile-evidences — chạy testcase trên Mobile và Tablet
+
+| Hạng mục | Làm được gì |
+|---|---|
+| **Thiết bị** | Android phone (Pixel 7), iPhone 15, Android tablet (Galaxy Tab S9), iPad Pro 11 — hoặc máy bạn chỉ định (iPhone 15 Pro Max, Galaxy S24…) |
+| **Hướng màn hình** | Xoay dọc và xoay ngang (hoặc chỉ một hướng) |
+| **Mỗi thiết bị** | Kích thước màn hình, pixel ratio, cảm ứng, user agent mobile riêng; video và folder evidence riêng |
+| **Còn lại** | Giống playwright-runtest-evidences: định dạng testcase, kiểm tra UI / API / DB / AWS / email, status, report |
+| **Bug report** | Ghi rõ thiết bị bị lỗi kèm OS version, ví dụ `[BUG][Navigation][Android/ iOS] …`, có ảnh từng thiết bị |
+| **Giới hạn** | Giả lập thiết bị trên Chrome / Edge: không phải Safari thật, không đo hiệu năng máy thật, không có bàn phím ảo hay hộp thoại của OS. App native chưa hỗ trợ (ghi BLOCKED) |
+
+### Cách yêu cầu
+
+```text
+Chạy testcase trong Testcases/testcase_1897.xlsx trên https://dev.example.com và lấy evidence
+Chạy full regression cho testcase_1897.xlsx
+Retest các case NG
+TC_007 CNT vì không có máy iOS 16, TC_008 Q&A đang hỏi PM giới hạn ký tự
+Chạy testcase_1897.xlsx trên mobile và tablet, xoay dọc và ngang
+Chỉ test trên iPhone, xoay ngang
+```
+
+Kết quả: folder `result_runtest_ddmm_hhmm/` (và `bug/` khi có bug) **nằm cạnh file testcase**.
+Chi tiết: `skills/playwright-runtest-evidences/guide.md` và `skills/playwright-mobile-evidences/guide.md`.
+
 ## Cài đặt
 
 Mọi thứ cần thiết đã có sẵn trong folder này: **không cần `npm install`, không cần `npx playwright install`, không phải sửa đường dẫn**.

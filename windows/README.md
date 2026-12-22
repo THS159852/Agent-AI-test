@@ -60,6 +60,61 @@ windows/                      ← Windows edition — start Claude Code here
 | **playwright-runtest-evidences** | **Execute testcases (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) and collect evidence: UI, API (payload + response), DB (MySQL/PostgreSQL), AWS CLI, email, language; Backlog bug reports for FAIL cases** |
 | **playwright-mobile-evidences** | **Execute testcases on mobile / tablet: Android + iOS, portrait + landscape (uses the playwright-runtest-evidences library)** |
 
+## Playwright test execution skills
+
+Two skills run your testcases in a real browser and collect the evidence for you. You give the testcase file and the URL;
+the skill analyses, runs, checks every expected result, takes evidence, writes reports and bug reports.
+
+### playwright-runtest-evidences — run testcases on PC (Chrome / Edge)
+
+| What | Details |
+|---|---|
+| **Testcase input** | Excel (.xlsx / .ods), CSV, Markdown / .txt, JSON, Word (.docx), HTML, Backlog Documents / Wiki — format detected automatically. The original file is never modified |
+| **Before running** | Pre-execution analysis against requirements / source code: unclear steps, missing data, risks — reported first |
+| **Which testcases run** | Status column: empty / Open / In progress → run; Blocked, CNT, Q&A, bug waiting for retest → not run, reason written to the Notes column. Scope: happy case (default) or full regression (adds error-message testcases) |
+| **UI checks** | Click, fill forms (all blocks, every select / date), check all buttons, messages, images, layout; missing steps are worked out from the page (marked "Inferred") |
+| **Test data** | English dummy data ("VL Test …"), files per testcase for API / AWS, `.env`, `curl.txt` |
+| **File upload** | Format matrix (jpg, png, gif, pdf, docx…) with generated sample files, valid and invalid |
+| **API** | Request payload + response (status, body, schema), also requests captured from the UI |
+| **Database** | MySQL / PostgreSQL, read-only: query after create / update / delete, `queries.txt` per testcase |
+| **AWS** | AWS CLI with an assumed role, read-only (S3, SQS, Lambda, CloudWatch logs…), full flow evidence |
+| **CMS → Frontend** | Data created in the CMS checked on the website / app — only when the testcase asks |
+| **Email** | Mail received via Mailpit / MailHog: to, subject, content, rendered image |
+| **Language** | JA / EN / VI: raw keys, untranslated text, broken characters, text cut off |
+| **Login** | Login forms, OAuth / SSO sessions, HTTP Basic Auth (you type it in a small form; none → press Enter twice) |
+| **Secrets** | Passwords, tokens and keys on screen are masked in screenshots and videos |
+| **Evidence** | Highlighted screenshot per step, API / DB / AWS / email evidence images, one video per testcase, `evidence-report.md` |
+| **Statuses** | **OK**, **NG** (has a bug), **BLOCKED**, **CNT** (not tested), **Q&A** (waiting for PM / customer), **Retest** (bug waiting for the fix) — per testcase and per step |
+| **Bug report** | Every NG testcase gets `bug/case_XX_ID/bug_1/`: Backlog-ready text in English (title `[BUG][Function][Platform] …`, where it occurred: UI / API / DB / AWS / Email, steps with the failing step marked, expected result after the fix, retest checklist) + its evidence. A retest that still fails → `bug_2_retest/` … with a short comment for the same ticket |
+| **Retest / resume** | Retest only the NG testcases; continue an interrupted run in the same folder |
+| **Compare** | With the previous run: new NG, fixed, still NG, screens that changed (visual diff) |
+| **Reports** | `index.html` (filters, thumbnails, videos), `summary.md`, `results.json`, `evidence.xlsx` (one sheet per testcase with images), testcase results exported in the input format, testcase update suggestions |
+
+### playwright-mobile-evidences — run testcases on mobile and tablet
+
+| What | Details |
+|---|---|
+| **Devices** | Android phone (Pixel 7), iPhone 15, Android tablet (Galaxy Tab S9), iPad Pro 11 — or any device you name (iPhone 15 Pro Max, Galaxy S24…) |
+| **Orientation** | Portrait and landscape (or only one) |
+| **Per device** | Own screen size, pixel ratio, touch, mobile user agent, own video and evidence sub-folder |
+| **Everything else** | Same as playwright-runtest-evidences: testcase formats, checks (UI / API / DB / AWS / email), statuses, reports |
+| **Bug report** | Lists the failing devices with OS versions, e.g. `[BUG][Navigation][Android/ iOS] …`, with an image per device |
+| **Limits** | Device emulation in Chrome / Edge: not real Safari, not real-device performance, no on-screen keyboard or OS dialogs. Native apps are not supported (reported BLOCKED) |
+
+### How to ask
+
+```text
+Run the testcases in Testcases/testcase_1897.xlsx on https://dev.example.com and take evidence
+Run full regression for testcase_1897.xlsx
+Retest the NG testcases
+TC_007 is CNT: no iOS 16 device. TC_008 is Q&A: asked PM about the max length
+Run testcase_1897.xlsx on mobile and tablet, portrait and landscape
+Test on iPhone only, landscape
+```
+
+Output: a `result_runtest_ddmm_hhmm/` folder (and `bug/` when there are bugs) **next to the testcase file**.
+Full details: `skills/playwright-runtest-evidences/guide.md` and `skills/playwright-mobile-evidences/guide.md` (Vietnamese).
+
 ## Install (Claude Code)
 
 Everything needed is already in this folder: **no `npm install`, no `npx playwright install`, no path editing**.
