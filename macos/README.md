@@ -186,7 +186,7 @@ Follow skills/testcase-generator/SKILL.md for this user story: ...
 The repository holds two independent editions: `windows/` and `macos/`. Clone once, then use the folder for your OS.
 
 ```bash
-git clone https://github.com/THS159852/Agent-AI-test.git
+git clone https://github.com/vietlink-Sanh/skill-mcp-agent.git Agent-AI-test
 cd Agent-AI-test/macos
 ./install.sh
 ```

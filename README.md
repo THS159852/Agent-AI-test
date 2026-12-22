@@ -9,7 +9,7 @@ Clone once and use the folder for your operating system — nothing to edit afte
 | **macOS** | [`macos/`](macos/README.md) | `install.sh`, `setup-backlog.sh`, `verify-install.sh`, `sync.sh` (bash/zsh) | `Agent-AI-test/macos` |
 
 ```bash
-git clone https://github.com/THS159852/Agent-AI-test.git
+git clone https://github.com/vietlink-Sanh/skill-mcp-agent.git Agent-AI-test
 cd Agent-AI-test/windows   # or: cd Agent-AI-test/macos
 ```
 

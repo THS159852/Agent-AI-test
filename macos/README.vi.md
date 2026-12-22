@@ -193,7 +193,7 @@ Follow skills/testcase-generator/SKILL.md for this user story: ...
 Repo có 2 bản độc lập: `windows/` và `macos/`. Clone một lần, dùng folder đúng hệ điều hành.
 
 ```bash
-git clone https://github.com/THS159852/Agent-AI-test.git
+git clone https://github.com/vietlink-Sanh/skill-mcp-agent.git Agent-AI-test
 cd Agent-AI-test/macos
 ./install.sh
 ```
