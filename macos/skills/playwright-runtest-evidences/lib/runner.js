@@ -16,7 +16,7 @@ const { parseTestcases } = require('./testcase-parser');
 const hl = require('./highlight');
 const { writeCaseEvidenceReport, writeAllReports } = require('./reporters');
 const { loadPlaywright } = require('./deps');
-const { promptBasicAuth, isLocal } = require('./basic-auth');
+const { promptBasicAuth, isLocal, probe } = require('./basic-auth');
 const { EncoderHost, ScreencastRecorder } = require('./screencast-recorder');
 const backend = {
   checks: require('./backend/checks'), render: require('./backend/render'),
@@ -130,7 +130,8 @@ class Run {
     let creds = null;
     try {
       if (mode && typeof mode === 'object') creds = { origin: base ? new URL(base).origin : undefined, ...mode };
-      else if (base && /^https?:/i.test(base) && mode !== false && mode !== 'off' && (mode === 'prompt' || !isLocal(base))) {
+      else if (base && /^https?:/i.test(base) && mode !== false && mode !== 'off' && (mode === 'prompt' || !isLocal(base) ||
+        (await probe(loadPlaywright(), base, null)).basicChallenge)) {   // localhost: only when the site asks for Basic Auth
         const browser = await this.getBrowser();
         creds = await promptBasicAuth({ pw: loadPlaywright(), browserType: this.browserType, launchOptions: this.launchOptions, browser,
           baseURL: base, timeoutMs: this.opts.basicAuthTimeoutMs });

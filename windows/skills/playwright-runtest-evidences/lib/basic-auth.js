@@ -109,4 +109,4 @@ async function promptBasicAuth({ pw, browserType, launchOptions, browser, baseUR
   }
 }
 
-module.exports = { promptBasicAuth, isLocal };
+module.exports = { promptBasicAuth, isLocal, probe };

@@ -94,7 +94,8 @@ Rules:
   in scripts, env files or reports; every run asks again. Not entered within 10 min → all testcases BLOCKED.
   Because the run waits for the user: **start the run script in the background**, then tell the user (in their
   language) "Chrome đang chờ bạn nhập Basic Auth — không có thì nhấn Enter 2 lần". `basicAuth: false` turns it off
-  (e.g. the user says there is none); localhost URLs skip it unless `basicAuth: 'prompt'`.
+  (e.g. the user says there is none). For a localhost URL the form only appears when the site answers 401 with a Basic
+  Auth challenge (`basicAuth: 'prompt'` forces it).
 - Use the Playwright MCP browser (`browser_navigate`, `browser_snapshot`) to explore the app and find robust locators
   (`getByRole`, `getByLabel`, `getByText`, `data-testid`) before writing the script. Also note the API endpoints the
   UI calls (`browser_network_requests`) for the API checks.
@@ -287,6 +288,8 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 `{ path, <operator>: value, description? }` — operators: `equals`, `notEquals`, `contains`, `notContains`, `matches` (regex),
 `exists` (true/false), `type` ('string'|'number'|'boolean'|'array'|'object'|'null'), `gt`, `gte`, `lt`, `lte`, `length`, `oneOf`.
 `equals` compares as text when types differ ("1" = 1, DECIMAL strings).
+Shorthand: `{ status: 200, rowCount: 1 }` = one `equals` check per key. Only one operator per check. A check that cannot
+be understood (unknown key, empty, two operators) is reported as a FAIL "Invalid check" — fix the script and rerun.
 
 | Kind | Paths |
 |---|---|

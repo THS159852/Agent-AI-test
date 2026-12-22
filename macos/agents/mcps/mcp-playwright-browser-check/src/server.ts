@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { chromium, type Page } from "playwright";
+import { chromium, request as playwrightRequest, type Page } from "playwright";
 import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -130,15 +130,16 @@ async function probeHttpAuth(url: string): Promise<{
   authType?: string;
 }> {
   try {
-    const response = await fetch(url, {
-      method: "GET",
-      redirect: "manual",
-      signal: AbortSignal.timeout(15000),
-    });
-
-    const wwwAuth = response.headers.get("www-authenticate");
-    if (response.status === 401 && wwwAuth) {
-      return { needsAuth: true, authType: wwwAuth };
+    // Playwright request (not fetch): dev/stg sites often use self-signed HTTPS certificates.
+    const api = await playwrightRequest.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const response = await api.get(url, { maxRedirects: 0, failOnStatusCode: false, timeout: 15000 });
+      const wwwAuth = response.headers()["www-authenticate"];
+      if (response.status() === 401 && wwwAuth) {
+        return { needsAuth: true, authType: wwwAuth };
+      }
+    } finally {
+      await api.dispose().catch(() => undefined);
     }
   } catch {
     // Some sites block fetch probes; continue with Playwright.
@@ -530,7 +531,7 @@ server.registerTool(
     }
 
     const browser = await launchVisibleBrowser();
-    const context = await browser.newContext({ viewport: null });
+    const context = await browser.newContext({ viewport: null, ignoreHTTPSErrors: true });
     const page = await context.newPage();
     const entryOrigin = new URL(url).origin;
     const waitMs = (timeoutSeconds ?? DEFAULT_SESSION_WAIT_SECONDS) * 1000;
@@ -728,6 +729,7 @@ server.registerTool(
     const browser = await launchVisibleBrowser();
     const context = await browser.newContext({
       viewport: null,
+      ignoreHTTPSErrors: true,
       ...(sessionPath ? { storageState: sessionPath } : {}),
       ...(username && password
         ? {
@@ -869,6 +871,7 @@ server.registerTool(
           try {
             const contextOptions = {
               viewport: null,
+              ignoreHTTPSErrors: true,
               storageState,
               ...(username && password
                 ? { httpCredentials: { username, password } }

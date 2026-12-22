@@ -69,7 +69,7 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
 - Giá trị chỉ giữ trong bộ nhớ của lần chạy đó: không lưu file, không ghi vào script/report/evidence, không cần gửi qua chat.
   Lần chạy sau sẽ hỏi lại.
 - Không nhập trong 10 phút → các testcase báo **BLOCKED**.
-- Link `localhost` không hỏi Basic Auth. Màn hình login của web (form đăng nhập của ứng dụng) là một phần của các bước testcase, không phải Basic Auth.
+- Link `localhost`: chỉ hỏi khi trang thật sự đòi Basic Auth. Màn hình login của web (form đăng nhập của ứng dụng) là một phần của các bước testcase, không phải Basic Auth.
 
 ## 3. AI sẽ làm gì
 

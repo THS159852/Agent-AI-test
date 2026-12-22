@@ -17,7 +17,7 @@ mkdirSync(path.join(out, "agents"), { recursive: true });
 
 writeFileSync(path.join(out, ".claude-plugin", "plugin.json"), JSON.stringify({
   name: "agent-ai-test-macos",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "QA agent router plus MCP servers for macOS: playwright-browser-check (prebuilt, uses installed Chrome, no npm install) and backlog-readonly (read-only Backlog). Skills are installed as separate plugins.",
 }, null, 2) + "\n");
 

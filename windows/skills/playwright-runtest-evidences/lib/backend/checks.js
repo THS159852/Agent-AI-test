@@ -62,9 +62,27 @@ const OPS = {
 };
 const OP_LABEL = { equals: '=', notEquals: '≠', contains: 'contains', notContains: 'not contains', matches: 'matches', exists: 'exists', type: 'type', gt: '>', gte: '≥', lt: '<', lte: '≤', length: 'length =', oneOf: 'one of' };
 
+const KNOWN_KEYS = new Set([...Object.keys(OPS), 'path', 'description']);
+/**
+ * Normalise one check. Shorthand { status: 200, rowCount: 1 } = one "equals" check per key.
+ * Anything that cannot be understood becomes an invalid check (always FAIL) — never a silent pass.
+ */
+function expand(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return [{ invalid: `not a check object: ${JSON.stringify(c)}` }];
+  const keys = Object.keys(c);
+  const extra = keys.filter((k) => !KNOWN_KEYS.has(k));
+  const hasOp = keys.some((k) => k in OPS);
+  if (extra.length && !hasOp && !('path' in c)) return extra.map((k) => ({ path: k, equals: c[k] }));
+  if (extra.length) return [{ invalid: `unknown key(s) ${extra.join(', ')} in ${JSON.stringify(c)}` }];
+  if (!hasOp && !('path' in c)) return [{ invalid: `empty check ${JSON.stringify(c)}` }];
+  if (keys.filter((k) => k in OPS).length > 1) return [{ invalid: `more than one operator in ${JSON.stringify(c)}` }];
+  return [c];
+}
+
 /** Evaluate checks. Returns [{ description, path, op, expected, actual, ok }] */
 function evaluate(data, checks = []) {
-  return checks.map((c) => {
+  return [].concat(checks || []).flatMap(expand).map((c) => {
+    if (c.invalid) return { description: `Invalid check — ${c.invalid}`, path: '', op: 'invalid', expected: '', actual: '', ok: false, sensitive: false };
     const op = Object.keys(OPS).find((k) => k in c) || 'exists';
     const expected = op in c ? c[op] : true;
     const { found, value } = getPath(data, c.path);

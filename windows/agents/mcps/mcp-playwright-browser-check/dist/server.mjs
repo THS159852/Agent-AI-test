@@ -21102,7 +21102,7 @@ var StdioServerTransport = class {
 };
 
 // src/server.ts
-import { chromium } from "../vendor/playwright-core/index.mjs";
+import { chromium, request as playwrightRequest } from "../vendor/playwright-core/index.mjs";
 import { access, mkdir as mkdir2, readFile, readdir, writeFile } from "node:fs/promises";
 import path2 from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22235,14 +22235,15 @@ async function getNextRunNumber(hostnameFolder) {
 }
 async function probeHttpAuth(url) {
   try {
-    const response = await fetch(url, {
-      method: "GET",
-      redirect: "manual",
-      signal: AbortSignal.timeout(15e3)
-    });
-    const wwwAuth = response.headers.get("www-authenticate");
-    if (response.status === 401 && wwwAuth) {
-      return { needsAuth: true, authType: wwwAuth };
+    const api = await playwrightRequest.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const response = await api.get(url, { maxRedirects: 0, failOnStatusCode: false, timeout: 15e3 });
+      const wwwAuth = response.headers()["www-authenticate"];
+      if (response.status() === 401 && wwwAuth) {
+        return { needsAuth: true, authType: wwwAuth };
+      }
+    } finally {
+      await api.dispose().catch(() => void 0);
     }
   } catch {
   }
@@ -22533,7 +22534,7 @@ server.registerTool(
       };
     }
     const browser = await launchVisibleBrowser();
-    const context = await browser.newContext({ viewport: null });
+    const context = await browser.newContext({ viewport: null, ignoreHTTPSErrors: true });
     const page = await context.newPage();
     const entryOrigin = new URL(url).origin;
     const waitMs = (timeoutSeconds ?? DEFAULT_SESSION_WAIT_SECONDS) * 1e3;
@@ -22692,6 +22693,7 @@ server.registerTool(
     const browser = await launchVisibleBrowser();
     const context = await browser.newContext({
       viewport: null,
+      ignoreHTTPSErrors: true,
       ...sessionPath ? { storageState: sessionPath } : {},
       ...username && password ? {
         httpCredentials: {
@@ -22806,6 +22808,7 @@ server.registerTool(
           try {
             const contextOptions = {
               viewport: null,
+              ignoreHTTPSErrors: true,
               storageState,
               ...username && password ? { httpCredentials: { username, password } } : {}
             };
