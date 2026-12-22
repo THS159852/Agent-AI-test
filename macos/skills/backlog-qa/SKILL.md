@@ -15,9 +15,14 @@ User pastes an issue key (`PROJ-123`), a Backlog URL, or asks to explain / gener
 
 ## Step 1: Read the ticket (MCP, read-only)
 
-Use the Backlog read-only MCP already configured in this project (`.mcp.json`).
+Use the Backlog read-only MCP server `backlog-readonly` (tools such as `get_issue`). It comes from one of:
 
-If `BACKLOG_DOMAIN`, `BACKLOG_API_KEY`, or `BACKLOG_DEFAULT_PROJECT` are empty, stop and ask the user to fill them in `.mcp.json`. Do not guess credentials.
+- the project's **`.mcp.json`** at the project root (Claude Code; written by `setup-backlog`) — values in its `backlog-readonly` → `env`;
+- the **plugin `agent-ai-test-macos`** (claude.ai account) — values from the environment variables `BACKLOG_DOMAIN`, `BACKLOG_API_KEY`, `BACKLOG_DEFAULT_PROJECT` (shell profile / Windows user variables) or a `.backlog-mcp.env` file in the project.
+
+There is no `.cursor/` folder any more; never read or write `.cursor/mcp.json`.
+
+If the server is missing or fails because `BACKLOG_DOMAIN` / `BACKLOG_API_KEY` are not set, stop and tell the user where to fill them in (the place that matches their setup above). Do not guess credentials, and never ask the user to paste the API key into the chat.
 
 1. Parse `issueIdOrKey` from the key or URL.
 2. Call `get_issue`.

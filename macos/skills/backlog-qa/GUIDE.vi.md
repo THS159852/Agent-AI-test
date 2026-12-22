@@ -11,7 +11,12 @@
 
 ## Cấu hình
 
-Điền các biến sau trong `.mcp.json` (trên Git để trống):
+MCP server `backlog-readonly` cần các giá trị dưới đây. Điền ở đâu:
+
+- **Dùng repo / cài vào project (Claude Code):** file `.mcp.json` ở gốc project, khối `backlog-readonly` → `env` (trên Git để trống).
+- **Dùng plugin `agent-ai-test-macos` (account Claude):** biến môi trường (`~/.zshrc` trên Mac, `setx` trên Windows) hoặc file `.backlog-mcp.env` trong project.
+
+Không còn dùng folder `.cursor/` nữa.
 
 | Env | Ý nghĩa |
 |-----|---------|
@@ -19,7 +24,7 @@
 | `BACKLOG_API_KEY` | API key cá nhân (không commit) |
 | `BACKLOG_DEFAULT_PROJECT` | Project key mặc định (tuỳ chọn) |
 
-Sửa `.mcp.json` ở gốc repo. Mở lại Claude Code sau khi điền BACKLOG_* (kiểm tra bằng `claude mcp list`).
+Sửa `.mcp.json` ở gốc project (hoặc đặt biến môi trường nếu dùng plugin). Mở lại Claude Code sau khi điền BACKLOG_* (kiểm tra bằng `claude mcp list`).
 
 Nhúng vào **dự án mới:**
 
@@ -40,4 +45,4 @@ backlog-qa (đọc ticket) → requirement-analyzer → testcase-generator → t
 
 - Skill: [SKILL.md](SKILL.md)
 - Router: `agents/qa-agent-router.md`
-- MCP: `.mcp.json`
+- MCP: `.mcp.json` (project) hoặc plugin `agent-ai-test-macos`
