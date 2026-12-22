@@ -1,6 +1,6 @@
 ---
 name: playwright-runtest-evidences
-description: Execute QA testcases from a testcase file or page (Excel .xlsx/.ods, CSV, Markdown/.txt, JSON, Word .docx, HTML, or Backlog Documents/Wiki — format auto-detected) with Playwright, after analysing them against requirements and source code. Checks UI, API (request payload + response, also requests captured from the UI), database (MySQL/PostgreSQL, read-only) and AWS CLI (assumed role, read-only), and collects per-testcase evidence (highlighted screenshots, rendered API/DB/AWS evidence images, one video per testcase, evidence-report.md), tracks PASS/FAIL/BLOCKED/SKIPPED/NOT RUN per testcase and per step, and writes a result_runtest_ddmm_hhmm folder next to the testcase file with report/ (HTML, Markdown, JSON, exported testcase results) and evidences/case_XX_TestCaseID/. Use when the user asks to run/execute testcases, run test with evidence, take evidences, chạy testcase, chạy test lấy evidence, テスト実行, エビデンス取得.
+description: Execute QA testcases from a testcase file or page (Excel .xlsx/.ods, CSV, Markdown/.txt, JSON, Word .docx, HTML, or Backlog Documents/Wiki — format auto-detected) with Playwright, after analysing them against requirements and source code. Checks UI, API (request payload + response, also requests captured from the UI), database (MySQL/PostgreSQL, read-only) and AWS CLI (assumed role, read-only), and collects per-testcase evidence (highlighted screenshots, rendered API/DB/AWS evidence images, one video per testcase, evidence-report.md), tracks OK/NG/BLOCKED/CNT/Q&A/Retest per testcase and per step, and writes a result_runtest_ddmm_hhmm folder next to the testcase file with report/ (HTML, Markdown, JSON, exported testcase results) and evidences/case_XX_TestCaseID/. Use when the user asks to run/execute testcases, run test with evidence, take evidences, chạy testcase, chạy test lấy evidence, テスト実行, エビデンス取得.
 ---
 
 # Playwright Run Test + Evidences
@@ -134,22 +134,33 @@ Rules:
 - **Which testcases run — Status / Bug columns of the testcase file** (every run, every kind of testcase; `run.case`
   applies it automatically, `node scripts/parse-testcases.js <file>` prints the decision per case):
 
-  | Status (or Bug column) | Run? |
+  | Status (or Bug column) | Run? → status shown |
   |---|---|
   | Open / In progress / empty (未実施, 実施中, Đang test…) | **Run** |
-  | Blocked / CNT / Could Not Test (ブロック, 実施不可…) | SKIPPED |
-  | Has a bug — status Bug / Fail / NG / Reopen / Resolved / Fixed, or the Bug column filled | SKIPPED, until the user asks for a retest: `createRun({ retest: ['TC_ID', …] })` or `retest: true` (all) |
-  | Pass / Done / Closed | SKIPPED (already done) |
-  | Other value | SKIPPED (reason shows the value) |
+  | Blocked (ブロック…) | not run → **BLOCKED** |
+  | CNT / Could Not Test (実施不可…) | not run → **CNT** |
+  | Q&A / waiting for confirmation (確認待ち, 回答待ち, chờ confirm…) — waiting for PM / the customer (e.g. Mediba) | not run → **Q&A** |
+  | Has a bug — status Bug / Fail / NG / Reopen / Resolved / Fixed / Retest, or the Bug column filled | not run → **Retest**, until the user asks for a retest: `createRun({ retest: ['TC_ID', …] })` or `retest: true` (all) |
+  | Pass / OK / Done / Closed | not run → **OK** (already done) |
+  | Other value | not run → **CNT** (note shows the value) |
+
+  **Notes column**: the reason of every BLOCKED / CNT / Q&A / Retest testcase is written — short but clear, in English —
+  into the **Notes column of the testcase file itself** (Notes / Remark / Comment / 備考 / Ghi chú) in the exported copy
+  (`report/testcase_results.*`, never the original); no second Notes column is added. An existing note is kept and the
+  reason is added on a new line, e.g. `[CNT] No iOS 16 device available`. Only a file without a Notes column gets a
+  `Notes` column after the result columns. Pass the real reason told by PM / dev / the user (below); "reason not given"
+  only when nobody said.
 
   No Status column → all run (the Status is normally empty). Only the user can turn the filter off (`statusFilter: false`).
   **Blocked / CNT / bug reported later by PM or dev and told by the user in chat** → do not edit the testcase file;
-  pass them in the next run: `createRun({ statusOverrides: { TC_001: 'Blocked', TC_007: 'CNT', TC_009: 'Bug PRJ-12' } })`
-  (overrides the file; the report says "reported by PM / dev"). Markdown: a
+  pass them in the next run, **with the reason after `:`** (→ Notes column):
+  `createRun({ statusOverrides: { TC_001: 'Blocked: Login API is not deployed on DEV yet', TC_007: 'CNT: No iOS 16 device available',
+  TC_008: 'Q&A: Asked PM whether the max length is 100 or 200', TC_009: 'Bug PRJ-12' } })` (overrides the file).
+  In the script: `run.qa('TC_008', 'reason')`, `run.skip('TC_007', 'reason')` (CNT), `run.qa(id, reason)` · `run.skip(id, reason, { as: 'BLOCKED' })`. Markdown: a
   `**Status:** Blocked` / `**Bug:** PRJ-12` line in the testcase section works the same.
 - **Test scope** — ask if the user did not say:
   - **Happy case** (default, `createRun({ scope: 'happy' })`): testcases whose expected result is an error / validation
-    message are **SKIPPED** automatically ("Error-message testcase — not run in a happy-case run"). If the user asks to
+    message are **not run (CNT)** automatically ("Error-message testcase — not run in a happy-case run"). If the user asks to
     include the error messages: `createRun({ scope: 'happy', errorMessages: true })`.
   - **Full regression** (`createRun({ scope: 'regression' })`): every testcase runs, error-message testcases included —
     for data created from CMS, UI, API and AWS.
@@ -193,8 +204,9 @@ await run.case('TC1897_001', async (tc) => {          // one context + one video
   await tc.step(2, async (ev) => { /* actions + checks for step 2 */ });
 });
 run.block('TC1897_004', 'No admin account on STG');   // cannot execute → BLOCKED
-run.skip('TC1897_005', 'Mobile only — out of scope'); // intentionally excluded → SKIPPED
-await run.finish();                                    // untouched testcases → NOT RUN; writes all reports
+run.skip('TC1897_005', 'Mobile only - out of scope');  // not tested → CNT, reason → Notes
+run.qa('TC1897_006', 'Asked PM about the limit');        // waiting for PM / customer → Q&A
+await run.finish();                                    // untouched testcases → CNT; writes all reports
 ```
 
 Script rules:
@@ -343,6 +355,77 @@ Implement exactly what the error-message testcase says:
   `rowCount: 0`.
 - File uploads: the refused formats of `checkUploads` are error cases too — run them when the testcase asks for them.
 
+### 5j. Bug report for every FAIL (automatic) — copy-paste into Backlog
+
+A testcase that FAILs once is stopped and gets a bug report right away (no automatic re-runs):
+
+```text
+<testcase folder>/bug/case_03_TC_ID/bug_1/              first FAIL
+                                  bug_2_retest/       a retest that still FAILs (bug_3_retest, bug_4_retest …)
+     bug_TC_ID.txt   TITLE + DESCRIPTION (Backlog Markdown, JA - EN headings) + ATTACHMENTS list
+     TC_ID_*         the evidence that led to the bug: screenshots, video, API / DB / AWS evidence, logs, queries.txt
+```
+
+- Title: `[BUG][<function>][<platform>] <summary>` — platform `PC - <browser> - <Windows|macOS>`, or the failing
+  devices `Android/ iOS` (mobile / tablet). 再現率 is always `100% (3/3)`; 前提条件 only `DEV` / `STG` / `LOCAL`
+  (from `createRun({ environment })`, else guessed from baseURL); 再現環境 = browser + version + OS (PC) or device + OS
+  version + browser (mobile / tablet), one line per failing device.
+- Give the function and an English summary when you know them: `run.case(id, fn, { bug: { function: 'Outbrain Tag
+  Deletion' } })` or `tc.bug({ function, summary })`. Function otherwise comes from a Function / Screen / 機能 / 画面
+  column, else the title.
+- **After the run, open every bug txt** (Read it, its FAIL screenshot and the API / DB / AWS evidence) and rewrite the
+  generated text — **English, grammatically correct, short but clear**, so a developer sees at once where the bug is:
+  - TITLE summary: one sentence of what is wrong (e.g. "The API is still sending requests to outbrain when deleting all
+    cookies and clearing the browser cache").
+  - 発生内容: keep `**Occurred in: <UI | API | DB | AWS | Email>** (<page URL / METHOD endpoint / table / service>)`
+    `— at step N of 手順 - Procedure (<action>)` (fix it if the detection is wrong), then what happens, `Expected:` /
+    and `Please check:` = where the developer should look (no `Actual:` line — Occurred in + the summary say it) (screen / API response / saved data / Lambda /
+    Batch / log…).
+  - 手順: the steps to reproduce; the step where the bug shows is marked `← ★Issue occurs at this step★`, then the
+    `※事象発生※ ★Issue occurs★` line.
+  - 期待結果: how it must work **after the fix**, as a normal-behaviour sentence a reader understands without the
+    testcase (e.g. "After the fix: when all cookies are deleted and the cache is cleared, no request is sent to Outbrain."),
+    then the **Check when retesting** list — every point to verify
+    again by hand, one line each, tagged `[FE]` / `[API]` / `[DB]` / `[AWS]` / `[Email]` (e.g.
+    `- [DB] news table has the record "Spring campaign VL Test" with status = published`). The failed point is marked `← NG`.
+  - Keep every heading, image line and the format. Do not touch other attempts.
+- **Retest still FAIL (`bug_2_retest`, `bug_3_retest` …) = no new ticket.** Its txt is a **comment for the ticket logged at
+  bug_1** (the TICKET line shows that title), short — only that the bug is still there + the evidence, not a ticket:
+  `Hi {dev}-san,` (the user fills the name and adds cc) / "I retested this issue on <env> (<date>, <platform>) and the bug
+  still occurs." + one sentence: at which step and what is still wrong / the screenshot lines (the user attaches the files) /
+  `Thank you,`. A different failure than last time is noted ("Note: the result is different from the previous test").
+  Rewrite it in clear English the same way. `bug.json` in each attempt keeps title / reason for the next retest.
+- Images are `![image][file]`: the user attaches the files with the same names and Backlog shows them. Videos are
+  attachments (Backlog does not play them inline). Passwords / tokens / keys are masked in the text.
+- `createRun({ bugReports: false })` turns it off.
+
+### 5k. Email / notification — only when the testcase expects an email
+
+`await ev.checkEmail({ to, subject, contains: ['Anna Nguyen VL Test'], timeout: 60000 })` reads the test mailbox of
+the environment (Mailpit or MailHog API; URL from `createRun({ mailUrl })` / env `RUNTEST_MAIL_URL` — ask the user if
+unknown, no URL → BLOCKED). Only emails received after the testcase started count; waits until it arrives (timeout →
+FAIL). Evidence: the email rendered as an image + `email_<n>.html/.txt`. Other mailboxes (Gmail…): open them with
+`tc.openPage()` and check there.
+
+### 5l. Language (JA / EN / VI) — only when the testcase asks for a language / translation check
+
+Switch the language as the testcase says, then `await ev.checkI18n(scope, { lang: 'ja', allow: ['VL Test', 'Vietlink'] })`:
+raw translation keys, placeholders not filled, untranslated text (English on a JA page, Japanese on an EN/VI page…),
+broken characters, text cut off, horizontal scroll — outlined in red, one check row per kind, any problem → FAIL.
+Put brand names, test data and codes in `allow`.
+
+### 5m. Secrets on screen (automatic)
+
+Password fields, fields named token / secret / API key / access key / client secret / OTP, and secret-looking text
+(JWT, `Bearer …`, AWS keys, `sk_live_…`, `token: …`) are covered by a grey "masked" box in every screenshot and
+video. Nothing else is masked (test data is dummy). `ev.fill` on a password field hides the value in the reports too.
+`createRun({ maskSecrets: false })` turns it off.
+
+### 5n. Mobile / tablet
+
+Testing on Android / iOS phones and tablets, portrait and landscape, is the **playwright-mobile-evidences** skill
+(same library: `createRun({ devices: ['mobile', 'tablet'], orientations: ['portrait', 'landscape'] })`).
+
 ### 6. Run, then review the results
 
 ```bash
@@ -355,28 +438,49 @@ Then:
    - Script problem (wrong locator, timing) → fix the script and run again (a **new** result folder is created;
      old folders are never overwritten. Ask the user before deleting an invalid run folder).
    - Environment problem → it must be BLOCKED (use `ev.block`).
+   - A script fix after a real FAIL produced a wrong bug report → tell the user which `bug/.../bug_N*` folder is
+     wrong and ask before deleting it.
 2. For a step reported "not verified" that you verified by viewing the evidence, edit `report/results.json`
    (step `status`, `actual`, `reason: "Verified manually from step_0N.png"`), then rebuild every report:
    ```bash
    node "$SKILL_DIR/scripts/regenerate-report.js" "<result_runtest_ddmm_hhmm folder>"
    ```
 
+### 6b. Retest and interrupted runs
+
+- **User asks to retest the failed testcases** → `createRun({ rerun: 'failed' })`: only the FAIL testcases of the latest
+  run run again (BLOCKED ones do not), the others keep their result of that run (OK, BLOCKED, …). A testcase that still FAILs gets
+  `bug_2_retest` (… `bug_N_retest`). `rerun: '<result folder>'` picks another run.
+- **Run interrupted** (closed, crashed, timed out) → `createRun({ resume: true })` (or `resume: '<result folder>'`):
+  same result folder, testcases already OK / NG / BLOCKED / CNT / Q&A / Retest are kept, the others run, reports are rebuilt.
+- Every run compares itself with the previous run of the same testcase file: `report/comparison.md` (new FAIL / fixed /
+  still FAIL) and `report/visual-diff.md` + `visual-diff/` (screenshots that changed — informational, look at them and
+  report unexpected UI changes). `compare: false` / `visualDiff: false` turn them off.
+
 ### 7. Report to the user
 
-Give: result folder path, status summary (Total / PASS / FAIL / BLOCKED / SKIPPED / NOT RUN / pass rate),
-a table of FAIL & BLOCKED with reason and evidence folder, pre-execution findings that remain open, and analysis limitations.
+Give: result folder path, status summary (Total / OK / NG / BLOCKED / CNT / Q&A / Retest / pass rate),
+a table of FAIL & BLOCKED with reason and evidence folder, the bug report paths (`bug/case_XX_ID/bug_N…/`), the
+comparison with the previous run (new FAIL / fixed / still FAIL, changed screens), the testcase update suggestions
+(`report/testcase_suggestions.md`), pre-execution findings that remain open, and analysis limitations.
 
 ## Statuses
 
-| Status | Meaning |
-|---|---|
-| PASS | All expected results were verified by a check |
-| FAIL | At least one expected result was not met (check failed / action on app failed) |
-| BLOCKED | Could not proceed: missing prerequisite, information, account, environment, or expected result could not be verified automatically |
-| SKIPPED | Intentionally excluded (`run.skip`) |
-| NOT RUN | Not executed in this run |
+Only these statuses are shown (reports, exports, Excel evidence, comparison, console). There is **no SKIPPED**.
 
-Recorded at testcase **and** step level. After a FAIL/BLOCKED step, remaining steps are NOT RUN.
+| Shown | Internal (results.json / code) | Meaning |
+|---|---|---|
+| **OK** | PASS | All expected results were verified by a check |
+| **NG** | FAIL | At least one expected result was not met — the testcase has a bug (bug report written) |
+| **BLOCKED** | BLOCKED | Could not proceed: missing prerequisite, information, account, environment, or expected result could not be verified automatically; or Blocked by PM / dev |
+| **CNT** | NOT RUN | Could Not Test — the testcase was not tested (CNT in the file, out of this run's scope, not reached) |
+| **Q&A** | QA | Waiting for Q&A / confirmation from PM or the customer (e.g. Mediba) — not run |
+| **Retest** | RETEST | Has a bug, waiting for the fix — runs (and becomes OK / NG) when a retest is asked |
+
+The reason of BLOCKED / CNT / Q&A / Retest goes to the Notes column (section 6). Old results with SKIPPED are shown as CNT.
+This document says PASS / FAIL for the internal values. `createRun({ statusLabels: false })` shows PASS / FAIL / NOT RUN.
+
+Recorded at testcase **and** step level. After a FAIL/BLOCKED step, remaining steps are CNT (not reached).
 Case status: any FAIL → FAIL; else any BLOCKED → BLOCKED; all steps PASS → PASS.
 
 ## Output structure (created automatically next to the testcase file)
@@ -384,12 +488,16 @@ Case status: any FAIL → FAIL; else any BLOCKED → BLOCKED; all steps PASS →
 ```text
 Testcases/
 ├── testcase_1897.xlsx                      ← never modified
+├── bug/case_03_TC1897_003/bug_1/           ← bug report of a FAIL testcase (5j)
 └── result_runtest_2112_0930/               ← ddmm_hhmm; _2, _3… if the minute already exists
     ├── report/
     │   ├── index.html                      ← interactive report (filters, thumbnails, videos)
     │   ├── summary.md
     │   ├── results.json                    ← full data (case + step level)
     │   ├── pre-execution-analysis.md       ← when analysisFile/analysis was given
+    │   ├── evidence.xlsx                   ← evidence workbook: summary + one sheet per testcase with its images
+    │   ├── testcase_suggestions.md         ← inferred steps / fields / buttons the testcase does not mention
+    │   ├── comparison.md, visual-diff.md   ← vs the previous run (when there is one)
     │   └── testcase_results.xlsx|.csv|.md|.json   ← auto-selected by input format
     └── evidences/
         ├── evidence-report.md              ← index of all evidence folders
@@ -405,7 +513,7 @@ Testcases/
 ```
 
 Evidence folder = `case_<execution sequence 2 digits>_<original Test Case ID>` — always traceable even if order changes.
-SKIPPED and pre-blocked (`run.block`) testcases have no evidence folder; they are listed in the reports.
+Testcases not run (CNT / Q&A / Retest / BLOCKED from the status) and pre-blocked (`run.block`) testcases have no evidence folder; they are listed in the reports.
 
 ### Export by input format (automatic)
 
@@ -423,12 +531,13 @@ SKIPPED and pre-blocked (`run.block`) testcases have no evidence folder; they ar
 `video` (default true), `videoMode` (`'auto'` default: Playwright video if ffmpeg exists, else Chrome screencast | `'native'` | `'screencast'`),
 `caption` (default true), `highlightMs` (default 700),
 `testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000),
+`bugReports` (default true), `maskSecrets` (default true), `rerun` (`'failed'` \| result folder), `resume` (`true` \| result folder), `compare` / `visualDiff` (default true), `visualDiffThreshold` (default 0.002), `testcaseSuggestions` / `evidenceExcel` (default true), `mailUrl` (Mailpit / MailHog), `devices` / `orientations` (mobile / tablet — see playwright-mobile-evidences),
 `db` (default DB connection name for `ev.sql`), `aws: { profile, region }` (defaults for `ev.aws`), `overlayMs` (how long API/DB/AWS evidence stays on screen in the video, default 1500; 0 = no overlay).
 To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'msedge'`, or `executablePath`).
 
-`run.case(id, async (tc) => …, { video, contextOptions, highlightMs })` · `run.skip(id, reason)` · `run.block(id, reason)` · `run.finish()`
+`run.case(id, async (tc) => …, { video, contextOptions, highlightMs, bug: { function, summary }, devices, orientations })` · `run.skip(id, reason)` · `run.block(id, reason)` · `run.finish()`
 
-`tc.page`, `tc.context`, `tc.dir` · `tc.step(no | { no, action, expected }, async (ev) => …)` · `tc.note(text)`
+`tc.page`, `tc.context`, `tc.dir`, `tc.device` · `tc.step(no | { no, action, expected }, async (ev) => …)` · `tc.note(text)` · `tc.bug({ function, summary, platform })`
 
 `ev` (inside a step):
 
@@ -461,6 +570,8 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 | `checkUploads(input, files, { accepted, rejected, observe, before, after, reset })` | upload each file, compare accepted/rejected with the expectation, screenshot per file |
 | `expectErrorMessage(message, { field, value, submit, errors, notSaved })` | error-message testcase on UI/CMS: message shown, data not saved |
 | `apiErrors(validSpec, cases, { messagePath })` | error-message testcase on an API: 4xx (or given status) + message, never 5xx |
+| `checkEmail({ to, subject, contains, notContains, url, timeout })` | email received in the test mailbox (Mailpit / MailHog) + contents; rendered email as evidence |
+| `checkI18n(scope, { lang: 'ja'\|'en'\|'vi', allow, ignore })` | raw keys, unfilled placeholders, untranslated text, broken characters, cut-off text |
 | `inferred(text)` | record an action not spelled out in the testcase (shown as "Inferred" in reports) |
 | `screenshot(label, { highlight, shape: 'rect'|'circle', color, fullPage })` | screenshot with highlighted targets |
 | `highlight(locator, opts)` / `unhighlight(h)` | keep a highlight on screen (e.g. during video) |

@@ -29,12 +29,20 @@ fs.rmSync(target, { recursive: true, force: true });
 fs.mkdirSync(target, { recursive: true });
 const SKIP = new Set(['node_modules', '.git', 'package-lock.json']);
 fs.cpSync(skillDir, target, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) });
+// companion skill: mobile / tablet edition (uses this skill's library from the sibling folder)
+const MOBILE = 'playwright-mobile-evidences';
+const mobileDir = path.join(skillDir, '..', MOBILE);
+if (fs.existsSync(path.join(mobileDir, 'SKILL.md'))) {
+  const mt = path.join(outDir, 'skills', MOBILE);
+  fs.rmSync(mt, { recursive: true, force: true });
+  fs.cpSync(mobileDir, mt, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) });
+}
 
 fs.mkdirSync(path.join(outDir, '.claude-plugin'), { recursive: true });
 fs.writeFileSync(path.join(outDir, '.claude-plugin', 'plugin.json'), JSON.stringify({
   name: NAME,
   version: pkg.version,
-  description: 'Run QA testcases (xlsx/csv/md/json) and collect evidences for UI, API (payload + response), database (MySQL/PostgreSQL, read-only) and AWS CLI (assumed role) checks: highlighted screenshots, rendered API/DB/AWS evidence, one video per case, reports in result_runtest_ddmm_hhmm next to the testcase file. Works offline: needs only Node.js >= 18 and Chrome/Edge.',
+  description: 'Run QA testcases (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) and collect evidences for UI, API, database (MySQL/PostgreSQL, read-only), AWS CLI, email and language checks — screenshots, videos, Excel evidence, Backlog bug reports for FAIL cases, rerun / resume, comparison with the previous run; plus playwright-mobile-evidences for Android / iOS phones and tablets, portrait and landscape. Works offline: needs only Node.js >= 18 and Chrome/Edge.',
 }, null, 2) + '\n', 'utf8');
 
 console.log(`Plugin built → ${outDir}`);

@@ -5,7 +5,7 @@
 //   node tools/sync-editions.mjs --check  only check; exit code 1 when something differs
 //
 // Copied (whole folders, files missing in windows/ are removed from macos/):
-//   skills/playwright-runtest-evidences, agents/mcps/mcp-playwright-browser-check
+//   skills/playwright-runtest-evidences, skills/playwright-mobile-evidences, agents/mcps/mcp-playwright-browser-check
 // Checked only (these are edited by hand in both editions; GUIDE files and scripts differ on purpose):
 //   every skills/*/SKILL.md, agents/*.md, docs/QA_GLOBAL_RULES.md, .mcp.json
 import fs from "node:fs";
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WIN = path.join(repo, "windows");
 const MAC = path.join(repo, "macos");
-const SYNC = ["skills/playwright-runtest-evidences", "agents/mcps/mcp-playwright-browser-check"];
+const SYNC = ["skills/playwright-runtest-evidences", "skills/playwright-mobile-evidences", "agents/mcps/mcp-playwright-browser-check"];
 const SKIP = new Set(["node_modules", ".git", "browser-check-reports", ".auth-sessions", "package-lock.json"]);
 const checkOnly = process.argv.includes("--check");
 

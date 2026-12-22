@@ -57,7 +57,8 @@ macos/                      ← macOS edition — start Claude Code here
 | browser-url-check       | Explore and test URLs with Playwright MCP |
 | browser-document-generator | Convert browser runs into testcase-ready documents |
 | regression-advisor      | Regression strategy |
-| **playwright-runtest-evidences** | **Execute testcases (xlsx/csv/md/json) and collect evidence: UI, API (payload + response), DB (MySQL/PostgreSQL), AWS CLI** |
+| **playwright-runtest-evidences** | **Execute testcases (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) and collect evidence: UI, API (payload + response), DB (MySQL/PostgreSQL), AWS CLI, email, language; Backlog bug reports for FAIL cases** |
+| **playwright-mobile-evidences** | **Execute testcases on mobile / tablet: Android + iOS, portrait + landscape (uses the playwright-runtest-evidences library)** |
 
 ## Install (Claude Code)
 
@@ -180,6 +181,7 @@ Follow skills/testcase-generator/SKILL.md for this user story: ...
 | Estimate effort     | scope-analyzer → estimate-planner |
 | Full QA pack        | analyzer → scope → plan → testcase → testdata |
 | Run testcases + evidence | playwright-runtest-evidences |
+| Run testcases on mobile / tablet | playwright-mobile-evidences |
 
 ## GitHub workflow
 

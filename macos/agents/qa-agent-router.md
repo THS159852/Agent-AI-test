@@ -61,6 +61,7 @@ If a Backlog key or URL is present, read the ticket before routing.
 | Risk analysis           | risk-analyzer               | `skills/risk-analyzer/SKILL.md` |
 | Regression strategy     | regression-advisor          | `skills/regression-advisor/SKILL.md` |
 | **Run / execute testcases, collect evidence (UI, API, DB, AWS)** | **playwright-runtest-evidences** | `skills/playwright-runtest-evidences/SKILL.md` |
+| **Run testcases on mobile / tablet (Android + iOS, portrait + landscape)** | **playwright-mobile-evidences** | `skills/playwright-mobile-evidences/SKILL.md` |
 
 ### Multi-skill chains (when user asks for a full pack)
 
@@ -92,6 +93,7 @@ browser-url-check → browser-document-generator → testcase-generator → test
 - Route to `testcase-reviewer` when user asks to review, audit, validate, or check mismatches in **already generated** test cases (or after generation in a full pack).
 - If requirement is unclear before testcase generation, run `requirement-analyzer` skill first.
 - Route to `playwright-runtest-evidences` when the user asks to run / execute testcases, run test with evidence, take evidences (chạy testcase, lấy evidence, テスト実行). Input is a testcase file (often the output of `testcase-generator` / `testcase-reviewer`).
+- Route to `playwright-mobile-evidences` when the run is on mobile / tablet (smartphone, iPhone, iPad, Android, responsive, xoay ngang / dọc, スマホ / タブレット).
 - Never invent business rules — skills enforce this too.
 
 ## Step 4: Respond to user

@@ -9,9 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const ORDER = ['PASS', 'FAIL', 'BLOCKED', 'SKIPPED', 'NOT RUN'];
-const COLOR = { PASS: '1e8e3e', FAIL: 'd93025', BLOCKED: 'f29900', SKIPPED: '80868b', 'NOT RUN': 'bdc1c6' };
-const ICON = { PASS: '✅', FAIL: '❌', BLOCKED: '⛔', SKIPPED: '⏭️', 'NOT RUN': '⚪' };
+const { lb, setLabels, summaryLine, ORDER, COLOR, ICON } = require('./status-label');
 
 const mdCell = (s) => String(s == null ? '' : s).replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,20 +24,26 @@ function writeCaseEvidenceReport(file, r) {
   L.push(`| Test Case ID | ${mdCell(r.id)} |`);
   L.push(`| Title | ${mdCell(r.title)} |`);
   L.push(`| Execution sequence | ${r.seq} |`);
-  L.push(`| Status | ${ICON[r.status] || ''} **${r.status}** |`);
+  L.push(`| Status | ${ICON[r.status] || ''} **${lb(r.status)}** |`);
   if (r.reason) L.push(`| Failure / block reason | ${mdCell(r.reason)} |`);
   L.push(`| Started | ${r.startedAt || '-'} |`);
   L.push(`| Ended | ${r.endedAt || '-'} |`);
   L.push(`| Duration | ${dur(r.durationMs)} |`);
-  L.push(`| Video | ${r.video ? `[${r.video}](${enc(r.video)})` : '-'} |`);
+  L.push(`| Video | ${r.videos && r.videos.length ? r.videos.map((v) => `[${v.device}](${enc(v.file)})`).join('<br>') : r.video ? `[${r.video}](${enc(r.video)})` : '-'} |`);
+  if (r.bugReport) L.push(`| Bug report | \`${mdCell(r.bugReport)}\` (next to the testcase file) |`);
   L.push('');
+  if (r.devices && r.devices.length) {
+    L.push('## Devices', '', '| Device | OS | Browser | Orientation | Status | Reason |', '|---|---|---|---|---|---|');
+    r.devices.forEach((d) => L.push(`| ${mdCell(d.name)} | ${mdCell(d.os)} | ${mdCell(d.browser)} | ${d.orientation} | ${ICON[d.status] || ''} ${lb(d.status)} | ${mdCell(d.reason)} |`));
+    L.push('');
+  }
   if (r.preconditions) L.push('## Preconditions', '', r.preconditions, '');
   if (r.testData) L.push('## Test data', '', r.testData, '');
   L.push('## Steps', '');
   L.push('| Step | Action | Expected result | Actual result | Status | Evidence | Timestamp |', '|---|---|---|---|---|---|---|');
   for (const s of r.steps) {
     const evid = s.evidences.map((f) => `[${f}](${enc(f)})`).join('<br>');
-    L.push(`| ${s.no} | ${mdCell(s.action)} | ${mdCell(s.expected)} | ${mdCell(s.actual)} | ${ICON[s.status] || ''} ${s.status}${s.reason && s.status !== 'PASS' ? '<br>' + mdCell(s.reason) : ''} | ${evid || '-'} | ${s.timestamp || '-'} |`);
+    L.push(`| ${s.no} | ${mdCell(s.action)} | ${mdCell(s.expected)} | ${mdCell(s.actual)} | ${ICON[s.status] || ''} ${lb(s.status)}${s.reason && s.status !== 'PASS' ? '<br>' + mdCell(s.reason) : ''} | ${evid || '-'} | ${s.timestamp || '-'} |`);
   }
   L.push('');
   const inferred = r.steps.flatMap((s) => (s.inferred || []).map((t) => `- Step ${s.no}: ${t}`));
@@ -81,12 +85,12 @@ function writeEvidenceIndex(file, data) {
   L.push('| # | Evidence folder | Test Case ID | Title | Status | Screenshots | Video | Evidence report |', '|---|---|---|---|---|---|---|---|');
   data.cases.filter((c) => c.evidenceFolder).sort((a, b) => a.seq - b.seq).forEach((c) => {
     const f = c.evidenceFolder.replace(/^evidences\//, '');
-    L.push(`| ${c.seq} | \`${f}\` | ${mdCell(c.id)} | ${mdCell(c.title)} | ${ICON[c.status]} ${c.status} | ${c.screenshots.length} | ${c.video ? `[video](${enc(f + '/' + c.video)})` : '-'} | [evidence-report.md](${enc(f)}/evidence-report.md) |`);
+    L.push(`| ${c.seq} | \`${f}\` | ${mdCell(c.id)} | ${mdCell(c.title)} | ${ICON[c.status]} ${lb(c.status)} | ${c.screenshots.length} | ${c.video ? `[video](${enc(f + '/' + c.video)})` : '-'} | [evidence-report.md](${enc(f)}/evidence-report.md) |`);
   });
   const noEv = data.cases.filter((c) => !c.evidenceFolder);
   if (noEv.length) {
     L.push('', '## Testcases without evidence folder', '', '| Test Case ID | Status | Reason |', '|---|---|---|');
-    noEv.forEach((c) => L.push(`| ${mdCell(c.id)} | ${c.status} | ${mdCell(c.reason)} |`));
+    noEv.forEach((c) => L.push(`| ${mdCell(c.id)} | ${lb(c.status)} | ${mdCell(c.reason)} |`));
   }
   L.push('');
   fs.writeFileSync(file, L.join('\n'), 'utf8');
@@ -104,18 +108,18 @@ function writeSummaryMd(file, data) {
   if (r.awsIdentity) L.push(`| AWS role (assumed) | ${mdCell(r.awsIdentity)} |`);
   L.push(`| Browser | ${r.browser} |`, `| Started | ${r.startedAt} |`, `| Ended | ${r.endedAt} |`);
   if (r.analysisReport) L.push(`| Pre-execution analysis | [${r.analysisReport}](${r.analysisReport}) |`);
-  L.push('', '## Status summary', '', '| Total | PASS | FAIL | BLOCKED | SKIPPED | NOT RUN | Pass rate (of executed) |', '|---|---|---|---|---|---|---|');
-  L.push(`| ${s.total} | ${s.PASS} | ${s.FAIL} | ${s.BLOCKED} | ${s.SKIPPED} | ${s['NOT RUN']} | ${s.passRate} |`, '');
+  L.push('', '## Status summary', '', `| Total | ${ORDER.map(lb).join(' | ')} | Pass rate (of executed) |`, `|---|${ORDER.map(() => '---').join('|')}|---|`);
+  L.push(`| ${s.total} | ${ORDER.map((k) => s[k] || 0).join(' | ')} | ${s.passRate} |`, '');
   L.push('## Results', '', '| # | Test Case ID | Title | Status | Actual result / reason | Evidence |', '|---|---|---|---|---|---|');
   data.cases.forEach((c, i) => {
     const ev = c.evidenceFolder ? `[${c.evidenceFolder.replace(/^evidences\//, '')}](../${enc(c.evidenceFolder)}/evidence-report.md)` : '-';
-    L.push(`| ${i + 1} | ${mdCell(c.id)} | ${mdCell(c.title)} | ${ICON[c.status]} ${c.status} | ${mdCell(c.status === 'PASS' ? c.actual : (c.reason || c.actual))} | ${ev} |`);
+    L.push(`| ${i + 1} | ${mdCell(c.id)} | ${mdCell(c.title)} | ${ICON[c.status]} ${lb(c.status)} | ${mdCell(c.status === 'PASS' ? c.actual : (c.reason || c.actual))} | ${ev} |`);
   });
   const bad = data.cases.filter((c) => ['FAIL', 'BLOCKED'].includes(c.status));
   if (bad.length) {
-    L.push('', '## FAIL / BLOCKED details', '');
+    L.push('', `## ${lb('FAIL')} / BLOCKED details`, '');
     bad.forEach((c) => {
-      L.push(`### ${ICON[c.status]} ${c.id} — ${c.status}`, '', `- Reason: ${c.reason}`);
+      L.push(`### ${ICON[c.status]} ${c.id} — ${lb(c.status)}`, '', `- Reason: ${c.reason}`);
       c.steps.filter((x) => ['FAIL', 'BLOCKED'].includes(x.status)).forEach((x) => L.push(`- Step ${x.no}: expected "${x.expected}" → actual "${x.actual}"`));
       L.push('');
     });
@@ -128,16 +132,16 @@ function writeSummaryMd(file, data) {
 function writeHtml(file, data) {
   const s = data.summary; const r = data.run;
   const total = Math.max(1, s.total);
-  const bar = ORDER.map((k) => (s[k] ? `<span style="width:${(s[k] / total) * 100}%;background:#${COLOR[k]}" title="${k}: ${s[k]}"></span>` : '')).join('');
-  const cards = ORDER.map((k) => `<div class="card"><div class="n" style="color:#${COLOR[k]}">${s[k]}</div><div>${k}</div></div>`).join('');
+  const bar = ORDER.map((k) => (s[k] ? `<span style="width:${(s[k] / total) * 100}%;background:#${COLOR[k]}" title="${lb(k)}: ${s[k]}"></span>` : '')).join('');
+  const cards = ORDER.map((k) => `<div class="card"><div class="n" style="color:#${COLOR[k]}">${s[k]}</div><div>${lb(k)}</div></div>`).join('');
   const rows = data.cases.map((c, i) => {
     const base = c.evidenceFolder ? `../${c.evidenceFolder}/` : '';
     const steps = c.steps.map((st) => `<tr><td>${esc(st.no)}</td><td>${esc(st.action)}</td><td>${esc(st.expected)}</td><td>${esc(st.actual)}${(st.inferred || []).length ? `<div class="why">Inferred: ${esc(st.inferred.join('; '))}</div>` : ''}${(st.entered || []).length ? `<div class="muted">Data: ${esc(st.entered.join('; '))}</div>` : ''}</td>
-      <td><span class="b" style="background:#${COLOR[st.status]}">${st.status}</span>${st.reason && st.status !== 'PASS' ? `<div class="why">${esc(st.reason)}</div>` : ''}</td>
+      <td><span class="b" style="background:#${COLOR[st.status]}">${lb(st.status)}</span>${st.reason && st.status !== 'PASS' ? `<div class="why">${esc(st.reason)}</div>` : ''}</td>
       <td>${st.evidences.map((f) => (/\.(png|jpe?g)$/i.test(f) ? `<a href="${esc(enc(base + f))}" target="_blank"><img src="${esc(enc(base + f))}" loading="lazy" alt="${esc(f)}"></a>` : `<a class="att" href="${esc(enc(base + f))}" target="_blank">📎 ${esc(f)}</a>`)).join('')}</td><td class="ts">${esc(st.timestamp || '')}</td></tr>`).join('');
     const video = c.video ? `<video controls preload="none" src="${esc(enc(base + c.video))}"></video>` : '';
     const other = c.screenshots.filter((x) => x.step == null).map((x) => `<a href="${esc(enc(base + x.file))}" target="_blank"><img src="${esc(enc(base + x.file))}" alt=""></a>`).join('');
-    return `<details class="case" data-status="${c.status}"><summary><span class="b" style="background:#${COLOR[c.status]}">${c.status}</span>
+    return `<details class="case" data-status="${c.status === 'SKIPPED' ? 'NOT RUN' : c.status}"><summary><span class="b" style="background:#${COLOR[c.status]}">${lb(c.status)}</span>
       <b>${i + 1}. ${esc(c.id)}</b> — ${esc(c.title)} <span class="muted">${c.evidenceFolder ? esc(c.evidenceFolder) : ''} ${dur(c.durationMs)}</span></summary>
       ${c.reason ? `<p class="why"><b>Reason:</b> ${esc(c.reason)}</p>` : ''}
       ${c.preconditions ? `<p><b>Preconditions:</b> ${esc(c.preconditions)}</p>` : ''}
@@ -163,7 +167,7 @@ th{background:#f1f3f4}td img{max-width:160px;max-height:100px;border:1px solid #
 ${r.analysisReport ? ` · <a href="${esc(r.analysisReport)}">Pre-execution analysis</a>` : ''} · <a href="../evidences/evidence-report.md">Evidences index</a></div>
 <div class="cards"><div class="card"><div class="n">${s.total}</div><div>TOTAL</div></div>${cards}<div class="card"><div class="n">${s.passRate}</div><div>Pass rate</div></div></div>
 <div class="bar">${bar}</div>
-<div class="filters"><button class="on" data-f="ALL">All</button>${ORDER.map((k) => `<button data-f="${k}">${k} (${s[k]})</button>`).join('')}</div>
+<div class="filters"><button class="on" data-f="ALL">All</button>${ORDER.map((k) => `<button data-f="${k}">${lb(k)} (${s[k]})</button>`).join('')}</div>
 ${rows}
 <script>
 document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.filters button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
@@ -173,9 +177,21 @@ const f=b.dataset.f;document.querySelectorAll('.case').forEach(c=>c.style.displa
 }
 
 // ------------------------------------------------------------------ format-specific export
-const RESULT_COLS = ['Execution Status', 'Actual Result', 'Failure/Block Reason', 'Evidence', 'Executed At'];
+const RESULT_COLS = ['Execution Status', 'Actual Result', 'Notes', 'Evidence', 'Executed At'];
+// a Notes / Remark column of the testcase file gets the reason of BLOCKED / CNT / Q&A / Retest cases too (in the export copy)
+const NOTES_RE = /^(notes?|remarks?|comments?|memo|備考|メモ|コメント|ghi ?chú|chú ?thích|nhận ?xét)$/i;
+const NOTE_STATUSES = ['BLOCKED', 'NOT RUN', 'SKIPPED', 'QA', 'RETEST'];
+function withNote(old, c) {
+  if (!NOTE_STATUSES.includes(c.status)) return old;
+  const prev = String(old == null ? '' : old).trim();
+  const real = c.note !== undefined ? c.note : c.reason; // real reason told by PM / dev / the user
+  if (real) return prev.includes(real) ? prev : (prev ? `${prev}\n[${lb(c.status)}] ${real}` : `[${lb(c.status)}] ${real}`);
+  return prev || (c.reason ? `[${lb(c.status)}] ${c.reason}` : prev); // generic reason only when the note is empty
+}
+const resultCols = (hasNotes) => (hasNotes ? RESULT_COLS.filter((h) => h !== 'Notes') : RESULT_COLS);
+const resultVals = (c, hasNotes) => { const v = resultValues(c); return hasNotes ? v.filter((x, k) => k !== 2) : v; };
 const evidenceRef = (c) => (c.evidenceFolder ? `${c.evidenceFolder}/` : '');
-const resultValues = (c) => [c.status, c.actual || '', c.reason || '', evidenceRef(c), c.startedAt || c.endedAt || ''];
+const resultValues = (c) => [lb(c.status), c.actual || '', c.reason || '', evidenceRef(c), c.startedAt || c.endedAt || ''];
 
 function statusFill(ws, cell, status) {
   cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + (COLOR[status] || 'FFFFFF') } };
@@ -190,12 +206,12 @@ function addSummarySheets(wb, data) {
   sum.addRow(['Run folder', data.run.folder]);
   sum.addRow(['Started', data.run.startedAt, '', 'Ended', data.run.endedAt]);
   sum.addRow([]);
-  sum.addRow(['Total', ...ORDER, 'Pass rate']).font = { bold: true };
+  sum.addRow(['Total', ...ORDER.map(lb), 'Pass rate']).font = { bold: true };
   sum.addRow([data.summary.total, ...ORDER.map((k) => data.summary[k]), data.summary.passRate]);
   sum.addRow([]);
   const h = sum.addRow(['#', 'Test Case ID', 'Title', 'Status', 'Actual Result', 'Reason', 'Evidence']); h.font = { bold: true };
   data.cases.forEach((c, i) => {
-    const row = sum.addRow([i + 1, c.id, c.title, c.status, c.actual, c.reason, evidenceRef(c)]);
+    const row = sum.addRow([i + 1, c.id, c.title, lb(c.status), c.actual, c.reason, evidenceRef(c)]);
     statusFill(sum, row.getCell(4), c.status);
     row.alignment = { wrapText: true, vertical: 'top' };
   });
@@ -204,7 +220,7 @@ function addSummarySheets(wb, data) {
     { header: 'Actual Result', width: 45 }, { header: 'Status', width: 11 }, { header: 'Reason', width: 40 }, { header: 'Evidence', width: 40 }, { header: 'Timestamp', width: 26 }];
   st.getRow(1).font = { bold: true };
   data.cases.forEach((c) => c.steps.forEach((s) => {
-    const row = st.addRow([c.id, s.no, s.action, s.expected, s.actual, s.status, s.reason, s.evidences.map((f) => `${evidenceRef(c)}${f}`).join('\n'), s.timestamp || '']);
+    const row = st.addRow([c.id, s.no, s.action, s.expected, s.actual, lb(s.status), s.reason, s.evidences.map((f) => `${evidenceRef(c)}${f}`).join('\n'), s.timestamp || '']);
     statusFill(st, row.getCell(6), s.status);
     row.alignment = { wrapText: true, vertical: 'top' };
   }));
@@ -219,14 +235,17 @@ async function exportXlsx(out, data, parsed) {
       const ws = wb.getWorksheet(sh.name); if (!ws) continue;
       const hdr = ws.getRow(sh.headerRow);
       const start = ws.columnCount + 1;
-      RESULT_COLS.forEach((t, k) => {
+      let notesCol = 0;
+      hdr.eachCell((cell, col) => { if (!notesCol && col < start && NOTES_RE.test(String(cell.text || '').trim())) notesCol = col; });
+      resultCols(!!notesCol).forEach((t, k) => {
         const cell = hdr.getCell(start + k); cell.value = t; cell.font = { bold: true };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
         ws.getColumn(start + k).width = k === 0 ? 14 : 36;
       });
       data.cases.filter((c) => c.source && c.source.sheet === sh.name).forEach((c) => {
         const row = ws.getRow(c.source.row);
-        resultValues(c).forEach((v, k) => { const cell = row.getCell(start + k); cell.value = v; cell.alignment = { wrapText: true, vertical: 'top' }; });
+        if (notesCol) { const nc = row.getCell(notesCol); const v = withNote(nc.text, c); if (v !== nc.text) { nc.value = v; nc.alignment = { wrapText: true, vertical: 'top' }; } }
+        resultVals(c, !!notesCol).forEach((v, k) => { const cell = row.getCell(start + k); cell.value = v; cell.alignment = { wrapText: true, vertical: 'top' }; });
         statusFill(ws, row.getCell(start), c.status);
       });
     }
@@ -253,21 +272,25 @@ function exportCsv(out, data, parsed) {
   const delim = parsed.meta.delimiter || ',';
   const rows = require('./testcase-parser')._parseDelimited(text, delim);
   const byRow = new Map(data.cases.map((c) => [c.source && c.source.row, c]));
-  const outRows = rows.map((cells, i) => {
+  const notesIdx = (rows[parsed.meta.headerRow - 1] || []).findIndex((h) => NOTES_RE.test(String(h || '').trim()));
+  const has = notesIdx >= 0;
+  const outRows = rows.map((cellsIn, i) => {
+    let cells = cellsIn;
     const rowNo = i + 1;
-    if (rowNo === parsed.meta.headerRow) return [...cells, ...RESULT_COLS];
+    if (rowNo === parsed.meta.headerRow) return [...cells, ...resultCols(has)];
     const c = byRow.get(rowNo);
-    return c ? [...cells, ...resultValues(c)] : [...cells, ...RESULT_COLS.map(() => '')];
+    if (c && has) { cells = [...cells]; cells[notesIdx] = withNote(cells[notesIdx], c); }
+    return c ? [...cells, ...resultVals(c, has)] : [...cells, ...resultCols(has).map(() => '')];
   });
   fs.writeFileSync(out, '\uFEFF' + outRows.map((r) => r.map((v) => (delim === ',' ? csvEsc(v) : String(v).replace(/[\t\n]/g, ' '))).join(delim === ',' ? ',' : delim)).join('\r\n'), 'utf8');
 }
 
 function exportMd(out, data) {
   const L = [`# Testcase Execution Results — ${path.basename(data.run.folder)}`, '', `Source: \`${data.run.testcaseFile}\``, ''];
-  L.push(`**Total ${data.summary.total}** · ✅ PASS ${data.summary.PASS} · ❌ FAIL ${data.summary.FAIL} · ⛔ BLOCKED ${data.summary.BLOCKED} · ⏭️ SKIPPED ${data.summary.SKIPPED} · ⚪ NOT RUN ${data.summary['NOT RUN']}`, '');
+  L.push(`**${summaryLine(data.summary)}**`, '');
   data.cases.forEach((c) => {
     L.push(`## ${c.id}: ${c.title}`, '');
-    L.push(`- **Execution Status:** ${ICON[c.status]} ${c.status}`);
+    L.push(`- **Execution Status:** ${ICON[c.status]} ${lb(c.status)}`);
     if (c.priority) L.push(`- **Priority:** ${c.priority}`);
     if (c.preconditions) L.push(`- **Preconditions:** ${c.preconditions.replace(/\n/g, '; ')}`);
     if (c.testData) L.push(`- **Test data:** ${c.testData.replace(/\n/g, '; ')}`);
@@ -277,7 +300,7 @@ function exportMd(out, data) {
     L.push(`- **Executed At:** ${c.startedAt || '-'}`, '');
     if (c.steps.length) {
       L.push('| Step | Action | Expected Result | Actual Result | Status |', '|---|---|---|---|---|');
-      c.steps.forEach((s) => L.push(`| ${s.no} | ${mdCell(s.action)} | ${mdCell(s.expected)} | ${mdCell(s.actual)} | ${ICON[s.status]} ${s.status} |`));
+      c.steps.forEach((s) => L.push(`| ${s.no} | ${mdCell(s.action)} | ${mdCell(s.expected)} | ${mdCell(s.actual)} | ${ICON[s.status]} ${lb(s.status)} |`));
       L.push('');
     }
   });
@@ -286,6 +309,7 @@ function exportMd(out, data) {
 
 // ------------------------------------------------------------------ all
 async function writeAllReports(dir, data, parsed) {
+  setLabels(data.run.statusLabels);
   const rep = path.join(dir, 'report');
   fs.mkdirSync(rep, { recursive: true });
   const files = [];
@@ -301,7 +325,7 @@ async function writeAllReports(dir, data, parsed) {
   else if (parsed.format === 'json') {
     const orig = JSON.parse(fs.readFileSync(parsed.file, 'utf8').replace(/^\uFEFF/, ''));
     const arr = Array.isArray(orig) ? orig : (orig.testcases || orig.testCases || orig.cases || orig.tests || []);
-    data.cases.forEach((c) => { const o = arr[c.source && c.source.index]; if (o && typeof o === 'object') Object.assign(o, { executionStatus: c.status, actualResult: c.actual, failureReason: c.reason, evidence: evidenceRef(c), executedAt: c.startedAt }); });
+    data.cases.forEach((c) => { const o = arr[c.source && c.source.index]; if (o && typeof o === 'object') Object.assign(o, { executionStatus: lb(c.status), actualResult: c.actual, failureReason: c.reason, evidence: evidenceRef(c), executedAt: c.startedAt }); });
     fs.writeFileSync(w('testcase_results.json'), JSON.stringify(orig, null, 2), 'utf8');
   }
   const evIndex = path.join(dir, 'evidences', 'evidence-report.md');

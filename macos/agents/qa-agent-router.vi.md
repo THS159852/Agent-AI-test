@@ -49,6 +49,7 @@ User nhập yêu cầu → QA Agent Router → Skill phù hợp → Kết quả
 | Phân tích rủi ro      | `risk-analyzer` |
 | Chiến lược regression | `regression-advisor` |
 | **Chạy testcase + lấy evidence (UI, API, DB, AWS)** | **`playwright-runtest-evidences`** |
+| **Chạy testcase trên Mobile / Tablet (Android + iOS, dọc + ngang)** | **`playwright-mobile-evidences`** |
 
 ## Ví dụ prompt
 

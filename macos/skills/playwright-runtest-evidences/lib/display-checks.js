@@ -53,10 +53,11 @@ module.exports = function install({ CaseRun, StepEvidence, backend, hl, BlockedE
       const browser = this.context.browser();
       if (!browser) throw new BlockedError('openPage({ fresh }) needs a launched browser');
       const ctx = await browser.newContext({ viewport: (this.page.viewportSize && this.page.viewportSize()) || { width: 1366, height: 768 }, ignoreHTTPSErrors: true, baseURL: baseURL || this.run.opts.baseURL,
-        ...(this.run.opts.contextOptions || {}), ...(this.basicAuth ? { httpCredentials: this.basicAuth } : {}), ...contextOptions });
+        ...(this.run.opts.contextOptions || {}), ...(this.device ? this.device.contextOptions : {}), ...(this.basicAuth ? { httpCredentials: this.basicAuth } : {}), ...contextOptions });
       (this.extraContexts = this.extraContexts || []).push(ctx);
       page = await ctx.newPage();
     } else page = await this.context.newPage();
+    await require('./mask').installMask(page, this.run.opts);
     this._watchPage(page, name || (fresh ? 'front (guest)' : 'tab 2'));
     if (url) {
       try { await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 }); } catch (e) { throw new BlockedError(`Cannot open ${url}: ${shortError(e)}`); }

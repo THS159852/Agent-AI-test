@@ -67,7 +67,8 @@ macos/                      ← bản macOS, mở Claude Code tại đây
 | browser-url-check      | Khám phá và kiểm tra URL bằng Playwright MCP |
 | browser-document-generator | Chuyển kết quả browser thành tài liệu sẵn sàng sinh testcase |
 | regression-advisor     | Chiến lược regression |
-| **playwright-runtest-evidences** | **Chạy testcase (xlsx/csv/md/json) và lấy evidence: UI, API (payload + response), DB (MySQL/PostgreSQL), AWS CLI** — hướng dẫn: `skills/playwright-runtest-evidences/guide.md` |
+| **playwright-runtest-evidences** | **Chạy testcase (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) và lấy evidence: UI, API (payload + response), DB (MySQL/PostgreSQL), AWS CLI, email, đa ngôn ngữ; tự soạn bug Backlog cho case FAIL** — hướng dẫn: `skills/playwright-runtest-evidences/guide.md` |
+| **playwright-mobile-evidences** | **Chạy testcase trên Mobile / Tablet: Android + iOS, xoay dọc + ngang** — hướng dẫn: `skills/playwright-mobile-evidences/guide.md` |
 
 ## Cài đặt
 

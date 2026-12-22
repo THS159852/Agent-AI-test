@@ -81,7 +81,7 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
 | 4. Chọn evidence | AI tự quyết định chụp ảnh ở bước nào, highlight phần tử nào |
 | 5. Chạy test | Mỗi testcase một browser context + **một video riêng** |
 | 6. Xem lại kết quả | Phân biệt lỗi sản phẩm (FAIL) với lỗi môi trường (BLOCKED) / lỗi script (sửa và chạy lại) |
-| 7. Báo cáo | Tóm tắt số PASS/FAIL/BLOCKED/SKIPPED/NOT RUN, danh sách case lỗi kèm đường dẫn evidence |
+| 7. Báo cáo | Tóm tắt số OK/NG/BLOCKED/CNT/Q&A/Retest, danh sách case lỗi kèm đường dẫn evidence |
 
 > ⚠️ File testcase gốc **không bao giờ bị sửa**. Expected result không bị thay đổi theo suy đoán — nếu thấy
 > không khớp với requirement/source code, AI chỉ **báo cáo**, vẫn chạy theo expected result đang ghi.
@@ -207,20 +207,27 @@ Không đọc trực tiếp: `.xls` (cũ), `.doc`, `.pdf`, `.numbers` → lưu l
 | Status (hoặc cột Bug) | Kết quả |
 |---|---|
 | Open / In progress / để trống (未実施, 実施中, Đang test…) | **Chạy test** |
-| Blocked / CNT (Could Not Test) | SKIPPED |
-| Có bug (status Bug / Fail / NG / Reopen / Resolved / Fixed, hoặc cột Bug có mã bug) | SKIPPED — chỉ chạy khi bạn yêu cầu **retest** (một vài case hoặc tất cả) |
-| Pass / Done / Closed | SKIPPED (đã xong) |
-| Giá trị khác | SKIPPED, report ghi rõ giá trị |
+| Blocked | Không chạy → **BLOCKED** |
+| CNT (Could Not Test) | Không chạy → **CNT** |
+| Q&A / chờ confirm (確認待ち…) — chờ PM hay Mediba trả lời | Không chạy → **Q&A** |
+| Có bug (status Bug / Fail / NG / Reopen / Resolved / Fixed / Retest, hoặc cột Bug có mã bug) | Không chạy → **Retest** — chạy khi bạn yêu cầu **retest** (một vài case hoặc tất cả) |
+| Pass / OK / Done / Closed | Không chạy → **OK** (đã xong) |
+| Giá trị khác | Không chạy → **CNT**, Notes ghi rõ giá trị |
 
-Status mặc định để trống (= chạy). Sau khi chạy, PM/dev báo case nào **Blocked / CNT / có bug** thì bạn báo trong chat,
-lần chạy sau AI tự skip các case đó — **không sửa file testcase**. File không có cột Status thì chạy hết. Report ghi lý do skip của từng case. File Markdown: dòng `**Status:** Blocked`
+**Cột Notes**: lý do của case BLOCKED / CNT / Q&A / Retest được ghi ngắn gọn, rõ ý (tiếng Anh) vào **chính cột Notes có sẵn
+của testcase** (Notes / Remark / Comment / 備考 / Ghi chú) trong file kết quả xuất ra (file gốc không bị sửa), không thêm cột
+trùng. Note cũ được giữ, lý do thêm vào dòng mới, ví dụ `[CNT] No iOS 16 device available`. Chỉ file không có cột Notes
+mới được thêm cột `Notes`.
+
+Status mặc định để trống (= chạy). Sau khi chạy, PM/dev báo case nào **Blocked / CNT / Q&A / có bug** thì bạn báo trong chat
+**kèm lý do** (ví dụ "TC_007 CNT vì không có máy iOS 16"), lần chạy sau AI không chạy các case đó và ghi lý do vào Notes — **không sửa file testcase**. File không có cột Status thì chạy hết. Report ghi lý do skip của từng case. File Markdown: dòng `**Status:** Blocked`
 hoặc `**Bug:** PRJ-12` trong phần của case cũng được hiểu như vậy.
 
 ### Happy case và Full regression
 
 | Chế độ | Case error message trong file testcase |
 |---|---|
-| **Happy case** (mặc định) | Không chạy — tự đánh dấu SKIPPED kèm lý do. Muốn chạy thì bạn yêu cầu thêm khi chạy happy case |
+| **Happy case** (mặc định) | Không chạy — tự đánh dấu CNT kèm lý do. Muốn chạy thì bạn yêu cầu thêm khi chạy happy case |
 | **Full regression** | Chạy hết, kể cả error message của dữ liệu tạo từ CMS, UI, API, AWS |
 
 - Chỉ chạy **các case có trong file testcase** — không tự thêm luồng hay case lỗi ngoài testcase.
@@ -229,6 +236,50 @@ hoặc `**Bug:** PRJ-12` trong phần của case cũng được hiểu như vậ
 - UI/CMS: kiểm tra đúng câu thông báo lỗi, khoanh ô nhập và thông báo, và xác nhận dữ liệu **không** bị lưu.
 - API: status 4xx (hoặc đúng status trong testcase) + câu thông báo trong response; lỗi 5xx là FAIL.
 - Report ghi rõ chế độ đã chạy (Test scope).
+
+### Khi case bị FAIL — bug để log lên Backlog
+
+Case fail 1 lần là dừng và ghi bug ngay, vào folder `bug` nằm cạnh file testcase:
+
+```text
+Testcases/bug/case_03_TC1897_003/
+├── bug_1/                 ← lần đầu fail
+├── bug_2_retest/          ← retest lần 2 vẫn fail (bug_3_retest, bug_4_retest…)
+│   ├── bug_TC1897_003.txt ← TITLE + nội dung để copy-paste + danh sách file đính kèm
+│   └── TC1897_003_*       ← ảnh, video, log, DB, API dẫn tới bug
+```
+
+- Title: `[BUG][<chức năng>][<nền tảng>] <mô tả>`. Nền tảng PC: `PC - Chrome - Windows`; Mobile/Tablet: `Android/ iOS`.
+- Nội dung theo mẫu Backlog (概要, 発生日時, 対象ページ・機能, 発生内容, 再現率 `100% (3/3)`, 前提条件 DEV/STG/LOCAL,
+  手順, 期待結果, テストケース, 再現環境 có version browser + OS, hoặc thiết bị + OS version).
+- Dán title và nội dung lên Backlog, kéo thả các file trong folder vào phần đính kèm → ảnh hiện ngay trong mô tả.
+- Retest vẫn còn bug (`bug_2_retest`, `bug_3_retest`…) → **không tạo ticket mới**: file .txt là **comment** cho ticket đã log
+  lần đầu (dòng TICKET ghi title của ticket đó), theo mẫu `Hi {dev}-san,` / nội dung / evidence / `Thank you,`.
+  Bạn điền tên dev, mention người liên quan, đính kèm file trong folder.
+
+### Chạy lại case FAIL, chạy tiếp khi bị gián đoạn, so sánh với lần trước
+
+- "Retest các case fail" → chỉ chạy lại case **FAIL** của lần chạy trước (case BLOCKED không chạy lại).
+- Đang chạy mà bị tắt / lỗi giữa chừng → "chạy tiếp" → chạy nốt các case chưa chạy, cùng folder kết quả.
+- Mỗi lần chạy tự so sánh với lần trước: `report/comparison.md` (case mới fail, đã fix, vẫn fail) và
+  `report/visual-diff.md` (màn hình thay đổi, có ảnh đánh dấu vùng đổi màu đỏ — chỉ để tham khảo, không đổi status).
+
+### Các file thêm trong report
+
+- `report/evidence.xlsx` — evidence dạng Excel (エビデンス): sheet tổng hợp + mỗi case một sheet, ảnh chèn theo step.
+- `report/testcase_suggestions.md` — đề xuất bổ sung testcase (step phải tự suy ra, field / button testcase chưa nhắc).
+  File testcase gốc không bị sửa; có thể đưa file này cho skill review testcase.
+
+### Email, đa ngôn ngữ, che thông tin nhạy cảm
+
+- Testcase có yêu cầu gửi email → AI kiểm tra hộp thư test (Mailpit / MailHog của môi trường dev — cần cho AI URL),
+  chụp nội dung email làm evidence.
+- Testcase yêu cầu kiểm tra ngôn ngữ (JA / EN / VI) → tìm key chưa dịch, chữ chưa dịch, vỡ ký tự, chữ bị cắt.
+- Password, token, key quan trọng tự bị che (ô xám "masked") trên ảnh và video. Dữ liệu khác để nguyên.
+
+### Test trên Mobile / Tablet
+
+Dùng skill **playwright-mobile-evidences**: Android + iOS, điện thoại + tablet, xoay dọc + ngang.
 
 ## 4. Folder kết quả
 
@@ -266,7 +317,7 @@ Testcases/
 `case_01_TC1897_001` = `case_<số thứ tự chạy trong lần run>_<Test Case ID gốc>`
 
 Luôn giữ Test Case ID gốc → truy vết được testcase dù thứ tự chạy thay đổi giữa các lần.
-Case bị SKIPPED hoặc BLOCKED trước khi chạy thì không có folder evidence (vẫn có trong report).
+Case không chạy (CNT / Q&A / Retest) hoặc BLOCKED trước khi chạy thì không có folder evidence (vẫn có trong report).
 
 ### Nội dung `evidence-report.md` của từng case
 
@@ -358,17 +409,22 @@ Luôn có thêm `index.html`, `summary.md`, `results.json`.
 
 ## 8. Trạng thái testcase
 
+Report, file kết quả testcase, Excel evidence và console chỉ dùng các status sau (không còn SKIPPED):
+
 | Status | Ý nghĩa |
 |---|---|
-| **PASS** | Tất cả expected result đã được kiểm tra và đúng |
-| **FAIL** | Ít nhất một expected result không đạt |
-| **BLOCKED** | Không thể chạy tiếp do thiếu điều kiện tiên quyết, thông tin, account, môi trường lỗi — hoặc expected result không kiểm tra tự động được |
-| **SKIPPED** | Cố ý không chạy trong lần này |
-| **NOT RUN** | Chưa được chạy |
+| **OK** | Tất cả expected result đã được kiểm tra và đúng |
+| **NG** | Ít nhất một expected result không đạt — case có bug (có bug report) |
+| **BLOCKED** | Không thể chạy tiếp do thiếu điều kiện tiên quyết, thông tin, account, môi trường lỗi — hoặc expected result không kiểm tra tự động được; hoặc PM/dev báo Blocked |
+| **CNT** | Could Not Test — case không test (CNT trong file, ngoài phạm vi lần chạy, chưa chạy tới) |
+| **Q&A** | Đang chờ Q&A / confirm từ PM hoặc Mediba — không chạy |
+| **Retest** | Có bug, đang chờ fix — sẽ chạy lại (thành OK / NG) khi bạn yêu cầu retest |
+
+Lý do của BLOCKED / CNT / Q&A / Retest ghi vào cột Notes.
 
 - Status được ghi ở cả **cấp testcase** và **cấp từng step**, kèm actual result và lý do lỗi.
 - Playwright thao tác xong **không đồng nghĩa PASS** — phải có bước kiểm tra expected result.
-- Step lỗi → các step sau ghi NOT RUN. Lỗi ở phần precondition/setup → BLOCKED.
+- Step lỗi → các step sau ghi CNT (không chạy tới). Lỗi ở phần precondition/setup → BLOCKED.
 - Phân biệt rõ: **FAIL** = ứng dụng sai so với expected; **BLOCKED** = không thể kiểm tra được.
 
 ## 9. Chỉnh kết quả sau khi kiểm tra thủ công
