@@ -16,6 +16,7 @@ const { parseTestcases } = require('./testcase-parser');
 const hl = require('./highlight');
 const { writeCaseEvidenceReport, writeAllReports } = require('./reporters');
 const { loadPlaywright } = require('./deps');
+const { promptBasicAuth, isLocal } = require('./basic-auth');
 const { EncoderHost, ScreencastRecorder } = require('./screencast-recorder');
 const backend = {
   checks: require('./backend/checks'), render: require('./backend/render'),
@@ -113,6 +114,35 @@ class Run {
       } catch (e) { errors.push(`${opt.channel || name}: ${shortError(e).slice(0, 160)}`); }
     }
     throw new BlockedError(`No browser could be launched. Install Google Chrome or Microsoft Edge. Details: ${errors.join(' | ')}`);
+  }
+
+  /**
+   * HTTP Basic Auth for baseURL, asked once per run (kept in memory only, never written anywhere).
+   * opts.basicAuth: 'prompt' (default for a non-localhost baseURL) | false/'off' | { username, password }.
+   */
+  async _basicAuthCredentials() {
+    if (this._basicAuthDone) {
+      if (this._basicAuthError) throw this._basicAuthError;
+      return this._basicAuthCreds;
+    }
+    const mode = this.opts.basicAuth;
+    const base = this.opts.baseURL;
+    let creds = null;
+    try {
+      if (mode && typeof mode === 'object') creds = { origin: base ? new URL(base).origin : undefined, ...mode };
+      else if (base && /^https?:/i.test(base) && mode !== false && mode !== 'off' && (mode === 'prompt' || !isLocal(base))) {
+        const browser = await this.getBrowser();
+        creds = await promptBasicAuth({ pw: loadPlaywright(), browserType: this.browserType, launchOptions: this.launchOptions, browser,
+          baseURL: base, timeoutMs: this.opts.basicAuthTimeoutMs });
+      }
+    } catch (e) {
+      this._basicAuthError = new BlockedError(e.message);
+      this._basicAuthDone = true;
+      throw this._basicAuthError;
+    }
+    Object.defineProperty(this, '_basicAuthCreds', { value: creds, enumerable: false, writable: true });
+    this._basicAuthDone = true;
+    return creds;
   }
 
   /** Separate, non-recorded context used to render API/DB/AWS evidence images. */
@@ -224,12 +254,14 @@ class Run {
 
     let context; let page; let tc; let recorder = null;
     try {
+      const basicAuth = await this._basicAuthCredentials();
       ({ context, page, recorder } = await this._openContext({
         viewport,
         baseURL: this.opts.baseURL,
         ignoreHTTPSErrors: true,
         ...(this.opts.contextOptions || {}),
         ...(o.contextOptions || {}),
+        ...(basicAuth ? { httpCredentials: basicAuth } : {}),
       }, videoOn, tmpVideoDir, viewport));
       if (o.caption !== false && this.opts.caption !== false) {
         await context.addInitScript(hl.captionInitScript(), `${folder}`);

@@ -55,6 +55,17 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
 - Có thể kèm tài liệu requirement/spec, ticket, hoặc đường dẫn source code để AI phân tích trước khi chạy.
 - Có thể chỉ định chạy một phần: "chỉ chạy TC1897_001 → 005", "skip các case mobile".
 
+### Chạy trên link dev/stg và Basic Auth
+
+- Chỉ cần đưa link: *"chạy testcase `testcase_1897.xlsx` trên https://dev.example.com"*.
+- Trước testcase đầu tiên, Chrome mở một form **Basic Auth** (Username / Password):
+  - Trang có Basic Auth → **tự gõ** username, password rồi Enter. Sai (401) thì form hỏi lại.
+  - Trang **không có** Basic Auth → nhấn **Enter 2 lần** (để trống) để bỏ qua. Enter có tác dụng ở bất kỳ đâu trên form.
+- Giá trị chỉ giữ trong bộ nhớ của lần chạy đó: không lưu file, không ghi vào script/report/evidence, không cần gửi qua chat.
+  Lần chạy sau sẽ hỏi lại.
+- Không nhập trong 10 phút → các testcase báo **BLOCKED**.
+- Link `localhost` không hỏi Basic Auth. Màn hình login của web (form đăng nhập của ứng dụng) là một phần của các bước testcase, không phải Basic Auth.
+
 ## 3. AI sẽ làm gì
 
 | Bước | Nội dung |

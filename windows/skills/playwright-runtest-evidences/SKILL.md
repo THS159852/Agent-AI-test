@@ -84,6 +84,17 @@ Rules:
 
 - Target URL / environment, accounts. Read credentials from env vars or files the user points to;
   **never print passwords/tokens** in output, scripts committed anywhere, or reports (`ev.fill(..., { mask: true })`).
+- **Test URL (dev/stg instead of local):** pass it as `baseURL`. The web app's own login screen is part of the
+  testcase steps (credentials from env vars / files the user points to), not of Basic Auth.
+- **HTTP Basic Auth (browser user/password dialog in front of some dev sites):** by default, for any non-localhost
+  `baseURL`, the run opens a small "Basic Auth" form in Chrome before the first testcase. The **user types** the
+  username + password there; a site without Basic Auth → the user presses **Enter twice** (both empty) to skip.
+  The entry is checked against `baseURL` first (401 → asked again, up to 5 times; site needs Basic Auth but left
+  empty → asked again). Values are kept **in memory only** for that run — never ask for them in chat, never put them
+  in scripts, env files or reports; every run asks again. Not entered within 10 min → all testcases BLOCKED.
+  Because the run waits for the user: **start the run script in the background**, then tell the user (in their
+  language) "Chrome đang chờ bạn nhập Basic Auth — không có thì nhấn Enter 2 lần". `basicAuth: false` turns it off
+  (e.g. the user says there is none); localhost URLs skip it unless `basicAuth: 'prompt'`.
 - Use the Playwright MCP browser (`browser_navigate`, `browser_snapshot`) to explore the app and find robust locators
   (`getByRole`, `getByLabel`, `getByText`, `data-testid`) before writing the script. Also note the API endpoints the
   UI calls (`browser_network_requests`) for the API checks.
@@ -242,6 +253,7 @@ SKIPPED and pre-blocked (`run.block`) testcases have no evidence folder; they ar
 `browser: { name: 'chromium'|'firefox'|'webkit', headless, slowMo, launchOptions }`, `contextOptions` (viewport, storageState, httpCredentials, locale…),
 `video` (default true), `videoMode` (`'auto'` default: Playwright video if ffmpeg exists, else Chrome screencast | `'native'` | `'screencast'`),
 `caption` (default true), `highlightMs` (default 700),
+`basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000),
 `db` (default DB connection name for `ev.sql`), `aws: { profile, region }` (defaults for `ev.aws`), `overlayMs` (how long API/DB/AWS evidence stays on screen in the video, default 1500; 0 = no overlay).
 To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'msedge'`, or `executablePath`).
 
