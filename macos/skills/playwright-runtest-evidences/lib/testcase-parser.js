@@ -2,7 +2,8 @@
 /**
  * Testcase parser — auto-detects the testcase file format and normalizes it.
  *
- * Supported: .xlsx/.xlsm (Excel), .csv/.tsv, .md/.markdown, .json
+ * Supported: .xlsx/.xlsm (Excel), .csv/.tsv, .md/.markdown/.txt, .json, .docx (Word), .html/.htm, .ods (LibreOffice),
+ *            Backlog Document / Wiki (JSON saved from get_document / get_wiki)
  * Output shape (one entry per testcase):
  * {
  *   id, title, preconditions, testData, priority, expected,
@@ -13,6 +14,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const conv = require('./testcase-converters');
 
 // Header aliases (EN / VI / JA). Compared after normalization (lowercase, no spaces/punct).
 const ALIASES = {
@@ -227,8 +229,10 @@ function parseCsv(file) {
 }
 
 // ---------------------------------------------------------------- Markdown
-function parseMarkdown(file) {
-  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+function parseMarkdown(file) { return parseMarkdownText(fs.readFileSync(file, 'utf8')); }
+
+function parseMarkdownText(src) {
+  const text = String(src).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const lines = text.split('\n');
 
   // 1) Pipe tables
@@ -249,7 +253,7 @@ function parseMarkdown(file) {
   if (cases.length) return { cases, meta: { layout: 'table' } };
 
   // 2) Heading sections: "## TC-001: Title" / "### TC_1897_001 - Title"
-  const headRe = /^(#{2,4})\s+(?:\*\*)?([A-Za-z]{1,6}[_\-]?\d[\w\-]*)(?:\*\*)?\s*[:：\-–]?\s*(.*)$/;
+  const headRe = /^(#{2,4})\s+(?:\*\*)?([A-Za-z][A-Za-z_\-]{0,15}\d[\w\-]*)(?:\*\*)?\s*[:：\-–]?\s*(.*)$/;
   let c = null; let section = null;
   const push = () => { if (c) cases.push(c); };
   lines.forEach((l, i) => {
@@ -262,6 +266,12 @@ function parseMarkdown(file) {
     if (!c) return;
     const sec = l.match(/^\s*(?:#{3,6}\s*)?(?:\*\*)?([^*:：]{2,40}?)(?:\*\*)?\s*[:：]\s*(?:\*\*)?\s*(.*)$/);
     const f = sec ? matchField(sec[1]) : null;
+    // "Status: Blocked" / "Bug: PRJ-12" lines → raw (used to decide which cases run)
+    if (!f && sec) {
+      const { STATUS_COLS, BUG_COLS } = require('./case-status');
+      const k = norm(sec[1]);
+      if (STATUS_COLS.includes(k) || BUG_COLS.includes(k)) { c.raw[sec[1].trim()] = sec[2].trim(); section = null; return; }
+    }
     if (f) {
       section = f;
       const rest = sec[2].trim();
@@ -283,9 +293,22 @@ function appendSection(c, f, textLine) {
   c[key] = c[key] ? c[key] + '\n' + t : t;
 }
 
+// ---------------------------------------------------------------- ODS (LibreOffice Calc)
+function parseOds(file) {
+  let all = []; const sheets = [];
+  for (const sh of conv.odsSheets(file)) {
+    const res = casesFromTable(sh.rows, { format: 'ods', sheet: sh.name });
+    if (res.cases.length) { sheets.push({ name: sh.name, headerRow: res.headerRow, headers: res.headers, count: res.cases.length }); all = all.concat(res.cases); }
+  }
+  return { cases: all, meta: { sheets } };
+}
+
 // ---------------------------------------------------------------- JSON
 function parseJson(file) {
   const data = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  // Backlog Document / Wiki saved from the Backlog MCP (get_document / get_wiki)
+  const bmd = conv.backlogJsonToMarkdown(data);
+  if (bmd !== null) { const r = parseMarkdownText(bmd); return { ...r, format: 'backlog', meta: { ...r.meta, source: 'backlog', title: (data.document || data.wiki || data).title || (data.document || data.wiki || data).name } }; }
   const arr = Array.isArray(data) ? data : (data.testcases || data.testCases || data.cases || data.tests || []);
   const cases = arr.map((o, i) => {
     const c = { id: '', title: '', preconditions: '', testData: '', priority: '', _stepsText: '', _expectedText: '', steps: [], source: { format: 'json', index: i }, raw: o };
@@ -309,12 +332,22 @@ function detectFormat(file) {
   const ext = path.extname(file).toLowerCase();
   if (['.xlsx', '.xlsm'].includes(ext)) return 'xlsx';
   if (['.csv', '.tsv'].includes(ext)) return 'csv';
-  if (['.md', '.markdown'].includes(ext)) return 'md';
+  if (['.md', '.markdown', '.txt', '.text'].includes(ext)) return 'md';
+  if (ext === '.docx') return 'docx';
+  if (['.html', '.htm'].includes(ext)) return 'html';
+  if (ext === '.ods') return 'ods';
+  if (['.doc', '.pdf', '.pages', '.numbers'].includes(ext)) throw new Error(`${ext} is not supported: save it as .docx / .xlsx / .md (or copy the table into a .md / .csv file) and run again.`);
   if (ext === '.json') return 'json';
   if (ext === '.xls') throw new Error('Legacy .xls is not supported: save it as .xlsx and run again.');
   // Sniff content when extension is unknown
   const buf = fs.readFileSync(file);
-  if (buf[0] === 0x50 && buf[1] === 0x4b) return 'xlsx'; // zip container
+  if (buf[0] === 0x50 && buf[1] === 0x4b) { // zip container
+    const names = Object.keys(conv.unzip(buf));
+    if (names.includes('word/document.xml')) return 'docx';
+    if (names.includes('content.xml')) return 'ods';
+    return 'xlsx';
+  }
+  if (/^\s*<(!doctype html|html)/i.test(buf.slice(0, 200).toString('utf8'))) return 'html';
   const head = buf.slice(0, 2000).toString('utf8').trim();
   if (head.startsWith('{') || head.startsWith('[')) return 'json';
   if (/^\s*#|\|.*\|/m.test(head)) return 'md';
@@ -328,7 +361,11 @@ async function parseTestcases(file) {
   const res = format === 'xlsx' ? await parseExcel(abs)
     : format === 'csv' ? parseCsv(abs)
       : format === 'md' ? parseMarkdown(abs)
-        : parseJson(abs);
+        : format === 'docx' ? parseMarkdownText(conv.docxToMarkdown(abs))
+          : format === 'html' ? parseMarkdownText(conv.htmlToMarkdown(fs.readFileSync(abs, 'utf8')))
+            : format === 'ods' ? parseOds(abs)
+              : parseJson(abs);
+  const fmt = res.format || format;
 
   const warnings = [];
   const seen = new Set();
@@ -340,7 +377,7 @@ async function parseTestcases(file) {
     if (!c.expected && c.steps.every((s) => !s.expected)) warnings.push(`${c.id}: missing expected result`);
   });
   if (!res.cases.length) warnings.push('No testcase found: check that the file has a header row (e.g. "Test Case ID", "Title", "Steps", "Expected Result").');
-  return { file: abs, format, meta: res.meta, cases: res.cases, warnings };
+  return { file: abs, format: fmt, meta: res.meta, cases: res.cases, warnings };
 }
 
 module.exports = { parseTestcases, detectFormat, splitNumbered, matchField, _parseDelimited: parseDelimited };

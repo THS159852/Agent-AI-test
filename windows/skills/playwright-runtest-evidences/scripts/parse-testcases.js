@@ -23,6 +23,8 @@ const { parseTestcases } = require('../lib/testcase-parser');
   console.log(`Cases  : ${res.cases.length}`);
   for (const c of res.cases) {
     console.log(`\n[${c.id}] ${c.title}${c.priority ? `  (priority: ${c.priority})` : ''}`);
+    const d = require('../lib/case-status').decide(c, { retest: args.includes('--retest') });
+    if (d.info.statusCol || d.info.bug) console.log(`  Status: ${d.info.status || '(empty)'}${d.info.bug ? ` · Bug: ${d.info.bug}` : ''} → ${d.run ? 'RUN' : 'SKIP'}${d.reason ? ` (${d.reason})` : ''}`);
     if (c.preconditions) console.log(`  Pre : ${c.preconditions.replace(/\n/g, ' / ')}`);
     if (c.testData) console.log(`  Data: ${c.testData.replace(/\n/g, ' / ')}`);
     c.steps.forEach((s) => {

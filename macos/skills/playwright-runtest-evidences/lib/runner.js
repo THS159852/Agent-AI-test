@@ -17,10 +17,12 @@ const hl = require('./highlight');
 const { writeCaseEvidenceReport, writeAllReports } = require('./reporters');
 const { loadPlaywright } = require('./deps');
 const { promptBasicAuth, isLocal, probe } = require('./basic-auth');
+const { tagTestValue, DEFAULT_SUFFIX } = require('./test-data');
 const { EncoderHost, ScreencastRecorder } = require('./screencast-recorder');
 const backend = {
   checks: require('./backend/checks'), render: require('./backend/render'),
   api: require('./backend/api'), db: require('./backend/db'), aws: require('./backend/aws'),
+  collections: require('./backend/collections'),
 };
 
 const STATUS = { PASS: 'PASS', FAIL: 'FAIL', BLOCKED: 'BLOCKED', SKIPPED: 'SKIPPED', NOT_RUN: 'NOT RUN' };
@@ -29,7 +31,7 @@ class BlockedError extends Error { constructor(m) { super(m); this.name = 'Block
 class VerificationError extends Error { constructor(m) { super(m); this.name = 'VerificationError'; } }
 
 const pad2 = (n) => String(n).padStart(2, '0');
-const nowIso = () => { const d = new Date(); const o = -d.getTimezoneOffset(); const s = o >= 0 ? '+' : '-';
+const nowIso = (at) => { const d = at ? new Date(at) : new Date(); const o = -d.getTimezoneOffset(); const s = o >= 0 ? '+' : '-';
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}${s}${pad2(Math.floor(Math.abs(o) / 60))}:${pad2(Math.abs(o) % 60)}`; };
 const safeName = (s) => String(s).trim().replace(/[\\/:*?"<>|\s]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 60) || 'NO_ID';
 
@@ -238,11 +240,21 @@ class Run {
    */
   async case(idOrCase, fn, options = {}) {
     const c = this.findCase(idOrCase);
+    // Status / Bug columns of the testcase file: only Open / In progress run; Blocked / CNT skipped; bug → retest only
+    const st = require('./case-status').decide(c, this.opts);
+    if (!st.run) { this.skip(c.id, st.reason); return this.results.get(c.id); }
+    // error-message testcases run in full regression (or when asked); a happy-case run skips them
+    const errorCase = options.errorCase !== undefined ? !!options.errorCase : this.isErrorCase(c);
+    if (errorCase && !this.runsErrorCases()) {
+      this.skip(c.id, 'Error-message testcase — not run in a happy-case run (runs in full regression, or when asked)');
+      return this.results.get(c.id);
+    }
     const seq = ++this.seq;
     const folder = `case_${pad2(seq)}_${safeName(c.id)}`;
     const dir = path.join(this.evidenceDir, folder);
     fs.mkdirSync(dir, { recursive: true });
     const r = this.baseResult(c, STATUS.NOT_RUN);
+    if (st.reason) r.notes.push(st.reason);
     r.seq = seq; r.evidenceFolder = `evidences/${folder}`; r.startedAt = nowIso();
     this.results.set(c.id, r);
 
@@ -268,6 +280,8 @@ class Run {
         await context.addInitScript(hl.captionInitScript(), `${folder}`);
       }
       tc = new CaseRun(this, c, r, { dir, folder, page, context, highlightMs: o.highlightMs || this.opts.highlightMs || 700 });
+      tc.basicAuth = basicAuth;
+      tc._watchPage(page, 'main');
       await fn(tc);
     } catch (err) {
       // Error outside a step = setup / precondition problem → BLOCKED (unless a verification failed)
@@ -282,6 +296,7 @@ class Run {
         try { if (await recorder.stop(path.join(dir, vName))) r.video = vName; } catch (e) { r.notes.push(`Video not saved: ${shortError(e)}`); }
       }
       try { video = page && page.video(); } catch (_) { video = null; }
+      if (tc && tc.extraContexts) for (const x of tc.extraContexts) await x.close().catch(() => {});
       if (context) await context.close().catch(() => {});
       if (video) {
         try { await video.saveAs(path.join(dir, vName)); await video.delete().catch(() => {}); r.video = vName; } catch (e) { r.notes.push(`Video not saved: ${shortError(e)}`); }
@@ -346,7 +361,7 @@ class Run {
       run: {
         folder: this.dir, testcaseFile: this.testcaseFile, inputFormat: this.parsed.format,
         startedAt: this.startedAt, endedAt: nowIso(), baseURL: this.opts.baseURL || '',
-        browser: this.browserLabel || (this.opts.browser && this.opts.browser.name) || 'chromium', videoMode: this.videoMode || '', awsIdentity: this.awsIds ? Object.values(this.awsIds).map((x) => x.text).join('; ') : '', environment: this.opts.environment || '',
+        browser: this.browserLabel || (this.opts.browser && this.opts.browser.name) || 'chromium', videoMode: this.videoMode || '', awsIdentity: this.awsIds ? Object.values(this.awsIds).map((x) => x.text).join('; ') : '', environment: this.opts.environment || '', scope: this.isRegression() ? 'Full regression (error-message testcases included)' : `Happy case${this.runsErrorCases() ? ' + error-message testcases (asked)' : ' (error-message testcases skipped)'}`,
         parserWarnings: this.parsed.warnings, analysisReport: fs.existsSync(path.join(this.reportDir, 'pre-execution-analysis.md')) ? 'pre-execution-analysis.md' : null,
         ...extra,
       },
@@ -354,6 +369,14 @@ class Run {
       cases: ordered,
     };
     const files = await writeAllReports(this.dir, data, this.parsed);
+    // API calls of the run → Postman + Bruno collections (api-test-data/), unless createRun({ apiCollections: false })
+    if (this.opts.apiCollections !== false && (this.apiCalls || []).length) {
+      try {
+        files.push(...backend.collections.writeApiCollections(path.join(this.dir, 'api-test-data'), {
+          name: path.basename(this.testcaseFile).replace(/\.[^.]+$/, ''), baseURL: this.opts.baseURL, environment: this.opts.environment, entries: this.apiCalls,
+        }));
+      } catch (e) { console.log(`   ⚠️  API collections not written: ${shortError(e)}`); }
+    }
     console.log('\n================ SUMMARY ================');
     const s = data.summary;
     console.log(`Total ${s.total} | PASS ${s.PASS} | FAIL ${s.FAIL} | BLOCKED ${s.BLOCKED} | SKIPPED ${s.SKIPPED} | NOT RUN ${s['NOT RUN']} | Pass rate ${s.passRate}`);
@@ -378,6 +401,7 @@ class CaseRun {
     this.run = run; this.case = c; this.result = r;
     this.id = c.id; this.dir = ctx.dir; this.folder = ctx.folder;
     this.page = ctx.page; this.context = ctx.context; this.highlightMs = ctx.highlightMs;
+    this.startedAtMs = Date.now();
     this.halted = false; // set after a FAIL/BLOCKED step → remaining steps NOT RUN
   }
 
@@ -405,6 +429,7 @@ class CaseRun {
     const s = this._stepRecord(info.no, info);
     if (this.halted) { s.status = STATUS.NOT_RUN; s.reason = 'Previous step did not pass'; return s; }
     s.timestamp = nowIso();
+    Object.defineProperty(s, 'startedAtMs', { value: Date.now(), writable: true, enumerable: false, configurable: true });
     await hl.setCaption(this.page, `${this.folder} • Step ${s.no}`);
     const ev = new StepEvidence(this, s);
     try {
@@ -448,7 +473,11 @@ class CaseRun {
 
 // ------------------------------------------------------------------------------------------
 class StepEvidence {
-  constructor(tc, s) { this.tc = tc; this.s = s; this.page = tc.page; this.shots = 0; }
+  constructor(tc, s) {
+    this.tc = tc; this.s = s; this.page = tc.page;
+    // kept on the step (not on this object) so ev.onPage(page) copies share the screenshot numbering
+    if (!('shots' in s)) Object.defineProperty(s, 'shots', { value: 0, writable: true, enumerable: false });
+  }
 
   _record(file, label) {
     this.s.evidences.push(file);
@@ -457,8 +486,8 @@ class StepEvidence {
 
   /** step_02.png, step_02_2.png, step_02_3.png … (label/description is kept in the evidence report). */
   _shotName() {
-    this.shots += 1;
-    return `step_${pad2(this.s.no)}${this.shots > 1 ? '_' + this.shots : ''}.png`;
+    this.s.shots += 1;
+    return `step_${pad2(this.s.no)}${this.s.shots > 1 ? '_' + this.s.shots : ''}.png`;
   }
 
   /** Navigate (relative URLs use baseURL). */
@@ -491,6 +520,175 @@ class StepEvidence {
     await this.page.waitForTimeout(Math.min(400, this.tc.highlightMs));
     await hl.removeHighlight(h);
     if (mask) this.s.data = '******';
+  }
+
+  /**
+   * Test data FILE for this testcase (file to upload with the AWS CLI, API payload…), written next to the evidences in
+   * the same tree:  <result>/aws-test-data/case_01_TC_ID/<name>  (kind 'aws', default)  or  api-test-data/case_01_TC_ID/.
+   * Content comes from the testcase or from a sample file the user gave: pass content (string/Buffer/object → JSON)
+   * or { from: sampleFile } to copy it. The file is validated right away — before it is used — and the result is a
+   * check row; invalid data → BLOCKED (the run never uploads/sends broken data).
+   *   const f = await ev.testDataFile('customers_vltest.csv', csvText, { source: 'sample customers.csv',
+   *     expect: { csv: { header: ['id', 'name', 'email'], rows: 3 }, vlTest: true } });
+   *   await ev.aws(['s3', 'cp', f.path, 's3://bucket/in/customers_vltest.csv'], { allowWrite: true });
+   */
+  async testDataFile(name, content, { kind = 'aws', expect = {}, source, from } = {}) {
+    const { validateDataFile } = require('./test-data-files');
+    const sub = kind === 'api' ? 'api-test-data' : kind === 'aws' ? 'aws-test-data' : `${String(kind).replace(/[^\w-]+/g, '-')}-test-data`;
+    const dir = path.join(this.tc.run.dir, sub, this.tc.folder);
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, path.basename(String(name)));
+    const src = from || (content && typeof content === 'object' && !Buffer.isBuffer(content) && content.from);
+    if (src) {
+      if (!fs.existsSync(src)) throw new BlockedError(`Test data sample not found: ${src}`);
+      fs.copyFileSync(src, file);
+    } else {
+      fs.writeFileSync(file, Buffer.isBuffer(content) || typeof content === 'string' ? content : JSON.stringify(content, null, 2) + '\n');
+    }
+    const v = validateDataFile(file, expect);
+    const rel = path.relative(this.tc.run.dir, file).split(path.sep).join('/');
+    (this.s.dataFiles = this.s.dataFiles || []).push({ file: rel, source: source || (src ? `copy of ${path.basename(src)}` : ''), summary: v.summary, ok: v.ok, problems: v.problems });
+    this.s.checks.push({ description: `Test data file ${rel} is valid (checked before use)`, ok: v.ok, actual: v.ok ? v.summary : v.problems.join('; '), detail: '', timestamp: nowIso() });
+    if (!v.ok) throw new BlockedError(`Test data file ${rel} is not valid: ${v.problems.join('; ')}`);
+    let data; if (/\.json$/i.test(file)) { try { data = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch (_) { data = undefined; } }
+    return { path: file, rel, summary: v.summary, data };
+  }
+
+  /**
+   * Every DB query of the testcase, in order, in evidences/case_XX_<ID>/queries.txt (written before it runs, so a
+   * failing query is listed too). Params are shown masked when sensitive.
+   */
+  _logQuery(kind, target, text, params) {
+    const f = path.join(this.tc.dir, 'queries.txt');
+    this.tc.queryNo = (this.tc.queryNo || 0) + 1;
+    const head = this.tc.queryNo === 1 ? `# Queries of ${this.tc.id} — ${this.tc.case.title || ''}\n# In the order they ran. Re-run SQL in DBeaver on the same connection.\n\n` : '';
+    const p = params && (Array.isArray(params) ? params.length : Object.keys(params).length) ? `\n-- params: ${JSON.stringify(backend.checks.maskDeep(params))}` : '';
+    let body = String(text).trim(); if (kind === 'SQL') body = body.replace(/;?$/, ';');
+    fs.appendFileSync(f, `${head}-- [${this.tc.queryNo}] Step ${this.s.no} · ${kind} ${target} · ${nowIso()}${p}\n${body}\n\n`);
+    if (this.tc.queryNo === 1) this.s.evidences.push('queries.txt');
+  }
+
+  _entered(text) { (this.s.entered = this.s.entered || []).push(text); }
+
+  /**
+   * Type TEST DATA (values the test creates: names, titles, notes, emails…) — meaningful English text; the value gets the
+   * "VL Test" marker in a form the field accepts (see lib/test-data.js). Not for login credentials or for searching
+   * existing data: use fill(). Returns the value actually typed.
+   */
+  async fillData(locator, value, { label = 'input', suffix } = {}) {
+    const sfx = suffix !== undefined ? suffix : (this.tc.run.opts.testDataSuffix !== undefined ? this.tc.run.opts.testDataSuffix : DEFAULT_SUFFIX);
+    const info = await locator.first().evaluate((e) => ({
+      tag: e.tagName.toLowerCase(), type: (e.getAttribute('type') || (e.tagName === 'TEXTAREA' ? 'textarea' : 'text')).toLowerCase(),
+      maxLength: e.maxLength > 0 ? e.maxLength : Number(e.getAttribute('maxlength')) || 0,
+      pattern: e.getAttribute('pattern') || '', inputmode: e.getAttribute('inputmode') || '',
+    }));
+    const typed = tagTestValue(value, info, sfx);
+    await this.fill(locator, typed, { label });
+    this._entered(`${label}: ${typed}`);
+    return typed;
+  }
+
+  /**
+   * Choose the option the testcase asks for in a native <select> (by visible label first, then by value).
+   * No marker, never a random option. Custom dropdowns: click them and the option text with click().
+   */
+  async selectData(locator, option, { label = 'select' } = {}) {
+    const h = await hl.drawHighlight(locator, { color: hl.COLORS.input, label });
+    let chosen;
+    try { chosen = await locator.first().selectOption({ label: String(option) }); } catch (_) {
+      try { chosen = await locator.first().selectOption({ value: String(option) }); } catch (e) {
+        await hl.removeHighlight(h);
+        const opts = await locator.first().evaluate((el) => Array.from(el.options || []).map((o) => o.label).join(' | ')).catch(() => '');
+        throw new BlockedError(`Option "${option}" not found in ${label}. Available: ${opts}`);
+      }
+    }
+    await this.page.waitForTimeout(Math.min(400, this.tc.highlightMs));
+    await hl.removeHighlight(h);
+    this._entered(`${label}: ${option}`);
+    return chosen;
+  }
+
+  /**
+   * Set a date the testcase asks for. date = 'YYYY-MM-DD' (or Date). Native date/datetime-local/month inputs are set
+   * directly; a text field gets it in the given `format` (default YYYY/MM/DD). Calendar widgets that ignore typing:
+   * open the widget and click the day with click(), then verify the shown value.
+   */
+  async pickDate(locator, date, { label = 'date', format = 'YYYY/MM/DD' } = {}) {
+    const d = date instanceof Date ? date : new Date(String(date).replace(/\//g, '-') + (String(date).length <= 10 ? 'T00:00:00' : ''));
+    if (Number.isNaN(d.getTime())) throw new BlockedError(`pickDate: not a date: ${date}`);
+    const p = (n) => String(n).padStart(2, '0');
+    const parts = { YYYY: d.getFullYear(), MM: p(d.getMonth() + 1), DD: p(d.getDate()), HH: p(d.getHours()), mm: p(d.getMinutes()) };
+    const type = await locator.first().evaluate((e) => (e.getAttribute('type') || '').toLowerCase());
+    const value = type === 'date' ? `${parts.YYYY}-${parts.MM}-${parts.DD}`
+      : type === 'datetime-local' ? `${parts.YYYY}-${parts.MM}-${parts.DD}T${parts.HH}:${parts.mm}`
+      : type === 'month' ? `${parts.YYYY}-${parts.MM}`
+      : format.replace(/YYYY|MM|DD|HH|mm/g, (k) => parts[k]);
+    await this.fill(locator, value, { label });
+    await locator.first().press('Tab').catch(() => {});
+    this._entered(`${label}: ${value}`);
+    return value;
+  }
+
+  /**
+   * Required fields that are still empty (all sections/blocks of the form, or inside `scope`), e.g. before submitting.
+   * Returns [{ label, name }] — fill every one of them with valid data so the form is complete.
+   */
+  async emptyRequiredFields(scope) {
+    const root = scope ? scope.first() : this.page.locator('body');
+    return root.evaluate((rootEl) => {
+      const out = []; const seenRadio = new Set();
+      const labelOf = (e) => (e.labels && e.labels[0] && e.labels[0].innerText.trim()) || e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.name || e.id || e.tagName.toLowerCase();
+      for (const e of rootEl.querySelectorAll('input, select, textarea')) {
+        const req = e.required || e.getAttribute('aria-required') === 'true';
+        if (!req || e.disabled || e.type === 'hidden' || !(e.offsetWidth || e.offsetHeight || e.getClientRects().length)) continue;
+        if (e.type === 'radio') { if (seenRadio.has(e.name)) continue; seenRadio.add(e.name);
+          if (!rootEl.querySelector(`input[type=radio][name="${CSS.escape(e.name)}"]:checked`)) out.push({ label: labelOf(e), name: e.name }); continue; }
+        if (e.type === 'checkbox' ? !e.checked : !String(e.value || '').trim()) out.push({ label: labelOf(e), name: e.name || e.id || '' });
+      }
+      return out;
+    });
+  }
+
+  /**
+   * Check every button on the screen (or inside `scope`): visible, label, enabled/disabled. All buttons are outlined in
+   * one screenshot and each one is a recorded check. `expect` = { 'Save': 'enabled', 'Delete': 'disabled', 'Back': 'visible' }
+   * verifies the state the testcase expects (missing button → FAIL). Buttons without a readable label are reported.
+   * Nothing is clicked here — click the buttons the testcase names with click() and verify their result.
+   */
+  async checkButtons(scope, { expect = {}, label = 'buttons' } = {}) {
+    const root = scope ? scope.first() : this.page.locator('body');
+    const sel = 'button, input[type=button], input[type=submit], input[type=reset], [role=button]';
+    const list = await root.evaluate((rootEl, q) => Array.from(rootEl.querySelectorAll(q))
+      .filter((e) => e.offsetWidth || e.offsetHeight || e.getClientRects().length)
+      .map((e) => ({ label: (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').trim().replace(/\s+/g, ' '),
+        enabled: !(e.disabled || e.getAttribute('aria-disabled') === 'true') })), sel);
+    const visible = root.locator(sel).filter({ visible: true });
+    const targets = Array.from({ length: Math.min(await visible.count(), 40) }, (_, i) => visible.nth(i));
+    const shot = await this.screenshot(label, { highlight: targets, color: hl.COLORS.target });
+    for (const b of list) {
+      this.s.checks.push({ description: `Button "${b.label || '(no label)'}" is shown`, ok: true, actual: b.enabled ? 'enabled' : 'disabled',
+        detail: b.label ? '' : 'button has no readable label', timestamp: nowIso() });
+    }
+    const norm = (t) => String(t).trim().toLowerCase();
+    const failed = [];
+    for (const [name, want] of Object.entries(expect)) {
+      const b = list.find((x) => norm(x.label) === norm(name)) || list.find((x) => norm(x.label).includes(norm(name)));
+      const actual = b ? (b.enabled ? 'enabled' : 'disabled') : 'not found';
+      const ok = !!b && (want === 'visible' || want === actual);
+      this.s.checks.push({ description: `Button "${name}" is ${want}`, ok, actual, detail: '', timestamp: nowIso() });
+      if (!ok) failed.push(`"${name}" ${want} — actual: ${actual}`);
+    }
+    if (failed.length) throw new VerificationError(`Buttons: ${failed.join('; ')}`);
+    return { buttons: list, screenshot: shot };
+  }
+
+  /**
+   * Record an action the testcase does not spell out (missing / unclear step) that was worked out from the page (DOM).
+   * The step can still PASS; reports mark it "Inferred" so the user can review it.
+   */
+  inferred(text) {
+    (this.s.inferred = this.s.inferred || []).push(text);
+    this.tc.result.notes.push(`Step ${this.s.no} — inferred: ${text}`);
   }
 
   /** Draw a highlight that stays until removed (ev.unhighlight / screenshot cleanup). */
@@ -632,6 +830,25 @@ class StepEvidence {
     return { suffix: 'api.json', content: JSON.stringify({ ...call, request: clean(call.request), response: clean(call.response) }, null, 2) };
   }
 
+  /** Keep the call for the Postman / Bruno collections written by run.finish(). */
+  _collect(call, expect, source, label) {
+    const run = this.tc.run;
+    let p = call.url; try { p = new URL(call.url).pathname; } catch (_) { /* keep */ }
+    // the request as sent, per testcase, in the same tree as evidences/ (secrets masked)
+    try {
+      const { maskDeep } = backend.checks;
+      const dir = path.join(run.dir, 'api-test-data', this.tc.folder);
+      fs.mkdirSync(dir, { recursive: true });
+      const n = (run.apiCalls || []).filter((x) => x.caseId === this.tc.id).length + 1;
+      const f = path.join(dir, `${String(n).padStart(2, '0')}_step${this.s.no}_${call.method}_${p.replace(/[^\w-]+/g, '_').replace(/^_|_$/g, '').slice(0, 60) || 'root'}.json`);
+      fs.writeFileSync(f, JSON.stringify({ testcase: this.tc.id, step: this.s.no, source, method: call.method, url: call.url,
+        query: call.request.query, headers: maskDeep(call.request.headers), body: maskDeep(call.request.body), responseStatus: call.status }, null, 2) + '\n');
+      (this.s.dataFiles = this.s.dataFiles || []).push({ file: path.relative(run.dir, f).split(path.sep).join('/'), source: source === 'captured' ? 'request sent by the UI' : 'request sent by the test', summary: `${call.method} ${p} → ${call.status}`, ok: true, problems: [] });
+    } catch (_) { /* recording only */ }
+    (run.apiCalls = run.apiCalls || []).push({ caseId: this.tc.id, caseFolder: this.tc.folder, caseTitle: this.tc.case.title || '', step: this.s.no, source,
+      name: label || `${call.method} ${p}`, call, checks: [].concat(expect || []).flatMap(backend.checks.expand).filter((c) => !c.invalid) });
+  }
+
   _apiData(call) {
     return { ...call, request: { ...call.request, body: call.request.body }, response: { ...call.response, body: call.response.body, raw: undefined } };
   }
@@ -647,6 +864,7 @@ class StepEvidence {
     try { call = await backend.api.callApi(this.tc.context.request, spec); } catch (e) {
       throw new BlockedError(`API request failed: ${shortError(e)}`);
     }
+    this._collect(call, expect, 'direct', label);
     const results = backend.checks.evaluate(this._apiData(call), expect);
     const html = backend.render.apiHtml(call, results, this._caption('API'));
     await this._backend(html, [this._apiAttachment(call)], results, label || `API ${call.method} ${call.url} → ${call.status}`, overlayMs);
@@ -667,6 +885,7 @@ class StepEvidence {
       }
       throw e;
     }
+    this._collect(call, expect, 'captured', label);
     const results = backend.checks.evaluate(this._apiData(call), expect);
     const html = backend.render.apiHtml(call, results, this._caption('API (captured)'));
     await this._backend(html, [this._apiAttachment(call)], results, label || `API ${call.method} ${call.url} → ${call.status} (from UI)`, overlayMs);
@@ -681,6 +900,7 @@ class StepEvidence {
    */
   async sql(query, { connection, params = [], expect = [], label, maxRows = 200, allowWrite = false, timeout, overlayMs } = {}) {
     const conn = connection || this.tc.run.opts.db;
+    this._logQuery('SQL', `[${typeof conn === 'string' ? conn : 'connection'}]`, query, params);
     if (!conn) throw new BlockedError('No DB connection given (ev.sql(..., { connection: "<name>" }) or createRun({ db: "<name>" }))');
     let q;
     try { q = await backend.db.runQuery(conn, query, { params, allowWrite, timeoutMs: timeout }); } catch (e) {
@@ -690,6 +910,7 @@ class StepEvidence {
     const results = backend.checks.evaluate({ rowCount: q.rowCount, rows: q.rows, columns: q.columns, durationMs: q.durationMs }, expect);
     const html = backend.render.sqlHtml(q, results, this._caption('DB'), maxRows);
     await this._backend(html, [
+      { suffix: 'query.sql', content: `-- ${q.label} · ${nowIso()} · ${q.rowCount} rows (${q.durationMs} ms)\n-- Open in DBeaver (SQL editor) on the same connection to re-run.\n${q.params && q.params.length ? `-- params: ${JSON.stringify(backend.checks.maskDeep(q.params))}\n` : ''}${String(q.sql).trim().replace(/;?$/, ';')}\n` },
       { suffix: 'sql.csv', content: backend.db.toCsv(q) },
       { suffix: 'sql.json', content: JSON.stringify({ connection: q.label, sql: q.sql, params: q.params, rowCount: q.rowCount, columns: q.columns, rows: backend.checks.maskDeep(q.rows), durationMs: q.durationMs }, null, 2) },
     ], results, label || `DB ${q.label}: ${q.rowCount} row(s)`, overlayMs);
@@ -720,6 +941,36 @@ class StepEvidence {
     return r;
   }
 
+  /**
+   * DB check of the record created by the step (UI submit, CMS, API, AWS import): builds a safe, parameterised SELECT
+   * for the connection's engine and runs it through ev.sql (evidence image + .sql + .csv + .json).
+   *   await ev.dbRecord('customers', { email: 'michael.johnson.vltest@example.com' }, {
+   *     columns: ['id', 'name', 'status', 'created_at'], expect: [{ path: 'rowCount', equals: 1 }, { path: 'rows[0].status', equals: 'ACTIVE' }] });
+   * where: { col: value } (=), { col: null } (IS NULL), { col: { like: '%VL Test%' } }, { col: { in: [1, 2] } },
+   *        { col: { gte: '2026-12-22 10:00:00' } } (gt/gte/lt/lte). Default ORDER BY: orderBy option, LIMIT 50.
+   */
+  async dbRecord(table, where = {}, { columns = ['*'], orderBy, limit = 50, connection, expect = [], label, ...o } = {}) {
+    const conn = connection || this.tc.run.opts.db;
+    if (!conn) throw new BlockedError('No DB connection given (ev.dbRecord(..., { connection: "<name>" }) or createRun({ db: "<name>" }))');
+    let engine;
+    try { engine = backend.db.loadProfile(conn).engine; } catch (e) { throw new BlockedError(`Database: ${shortError(e)}`); }
+    const pg = engine === 'postgres';
+    const qi = (id) => String(id).split('.').map((p) => (p === '*' ? p : pg ? `"${p.replace(/"/g, '""')}"` : `\`${p.replace(/\`/g, '\`\`')}\``)).join('.');
+    const params = []; const ph = (v) => { params.push(v); return pg ? '$' + params.length : '?'; };
+    const conds = Object.entries(where).map(([k, v]) => {
+      if (v === null) return `${qi(k)} IS NULL`;
+      if (v && typeof v === 'object' && !(v instanceof Date)) {
+        if ('like' in v) return `${qi(k)} LIKE ${ph(v.like)}`;
+        if ('in' in v) return `${qi(k)} IN (${[].concat(v.in).map(ph).join(', ')})`;
+        const op = { gt: '>', gte: '>=', lt: '<', lte: '<=', ne: '<>' }; const key = Object.keys(op).find((x) => x in v);
+        if (key) return `${qi(k)} ${op[key]} ${ph(v[key])}`;
+      }
+      return `${qi(k)} = ${ph(v)}`;
+    });
+    const sql = `SELECT ${[].concat(columns).map(qi).join(', ')} FROM ${qi(table)}${conds.length ? ' WHERE ' + conds.join(' AND ') : ''}${orderBy ? ' ORDER BY ' + [].concat(orderBy).map((x) => String(x).split(/\s+/).map((w, i) => (i ? (/^(asc|desc)$/i.test(w) ? w.toUpperCase() : '') : qi(w))).join(' ').trim()).join(', ') : ''} LIMIT ${Number(limit) || 50}`;
+    return this.sql(sql, { connection: conn, params, expect, label: label || `DB ${table} ${JSON.stringify(where)}`, ...o });
+  }
+
   /** Stop this testcase as BLOCKED (missing prerequisite, data, account, environment...). */
   block(reason) { throw new BlockedError(reason); }
 
@@ -734,5 +985,10 @@ async function createRun(opts = {}) {
   if (!parsed.cases.length) throw new Error(`No testcase found in ${parsed.file}. ${parsed.warnings.join(' ')}`);
   return new Run(opts, parsed);
 }
+
+require('./error-checks')({ Run, StepEvidence, hl, BlockedError, VerificationError, nowIso, shortError });
+require('./upload-checks')({ StepEvidence, hl, BlockedError, VerificationError, nowIso, shortError });
+require('./display-checks')({ CaseRun, StepEvidence, backend, hl, BlockedError, VerificationError, nowIso, shortError });
+require('./aws-flow')(StepEvidence, { backend, BlockedError, VerificationError, nowIso, shortError });
 
 module.exports = { createRun, makeResultDir, STATUS, BlockedError, VerificationError, summarize };

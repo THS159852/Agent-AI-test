@@ -1,6 +1,6 @@
 ---
 name: playwright-runtest-evidences
-description: Execute QA testcases from a testcase file (Excel .xlsx, CSV, Markdown or JSON — format auto-detected) with Playwright, after analysing them against requirements and source code. Checks UI, API (request payload + response, also requests captured from the UI), database (MySQL/PostgreSQL, read-only) and AWS CLI (assumed role, read-only), and collects per-testcase evidence (highlighted screenshots, rendered API/DB/AWS evidence images, one video per testcase, evidence-report.md), tracks PASS/FAIL/BLOCKED/SKIPPED/NOT RUN per testcase and per step, and writes a result_runtest_ddmm_hhmm folder next to the testcase file with report/ (HTML, Markdown, JSON, exported testcase results) and evidences/case_XX_TestCaseID/. Use when the user asks to run/execute testcases, run test with evidence, take evidences, chạy testcase, chạy test lấy evidence, テスト実行, エビデンス取得.
+description: Execute QA testcases from a testcase file or page (Excel .xlsx/.ods, CSV, Markdown/.txt, JSON, Word .docx, HTML, or Backlog Documents/Wiki — format auto-detected) with Playwright, after analysing them against requirements and source code. Checks UI, API (request payload + response, also requests captured from the UI), database (MySQL/PostgreSQL, read-only) and AWS CLI (assumed role, read-only), and collects per-testcase evidence (highlighted screenshots, rendered API/DB/AWS evidence images, one video per testcase, evidence-report.md), tracks PASS/FAIL/BLOCKED/SKIPPED/NOT RUN per testcase and per step, and writes a result_runtest_ddmm_hhmm folder next to the testcase file with report/ (HTML, Markdown, JSON, exported testcase results) and evidences/case_XX_TestCaseID/. Use when the user asks to run/execute testcases, run test with evidence, take evidences, chạy testcase, chạy test lấy evidence, テスト実行, エビデンス取得.
 ---
 
 # Playwright Run Test + Evidences
@@ -36,7 +36,18 @@ Same output: one `execution_<TestCaseID>.webm` per testcase, seekable, with high
 ### 1. Identify and parse the testcase file
 
 - The user gives a file path (or a folder → pick the testcase file in it; ask only if there are several candidates).
-- **Never ask for the format.** It is auto-detected (extension, then content sniffing): `.xlsx/.xlsm`, `.csv/.tsv`, `.md`, `.json`. `.xls` → ask the user to save as `.xlsx`.
+- **Never ask for the format.** It is auto-detected (extension, then content sniffing):
+  `.xlsx/.xlsm` (every sheet), `.csv/.tsv`, `.md/.txt` (tables or `## TC_ID: title` sections), `.json`,
+  `.docx` (Word tables / headings), `.html/.htm` (exported pages: Confluence, Google Docs, saved web pages),
+  `.ods` (LibreOffice), and **Backlog Documents / Wiki**. `.xls`, `.doc`, `.pdf`, `.numbers` → ask the user to save as
+  `.xlsx` / `.docx` / `.md`. Google Sheets → File › Download › `.xlsx`.
+- **Testcases written in Backlog** (Documents or Wiki, URL or ID given by the user): read them with the Backlog
+  read-only MCP (`get_document` / `get_wiki`, set up as in the `backlog-qa` skill — if it does not connect, tell the
+  user). Save the tool's JSON response **unchanged** as `<project testcase folder>/<name>.backlog.json` (ask which
+  folder when unclear) and use that file as `testcaseFile`: Backlog Documents (rich text / tables) and Wiki (Markdown or
+  Backlog notation `* heading`, `|a|b|h` tables) are converted automatically, and `result_runtest_*` goes next to it.
+  Excel/Word testcases attached to a Backlog issue or wiki: download the attachment into the testcase folder (or ask the
+  user to) and run the file.
 - Run:
   ```bash
   node "$SKILL_DIR/scripts/parse-testcases.js" "<testcase file>" --json "<temp dir>/parsed.json"
@@ -120,6 +131,33 @@ Rules:
    report. No valid credentials / expired → the AWS steps are **BLOCKED** ("assume the role first"); ask the user to
    re-assume, then re-run.
 
+- **Which testcases run — Status / Bug columns of the testcase file** (every run, every kind of testcase; `run.case`
+  applies it automatically, `node scripts/parse-testcases.js <file>` prints the decision per case):
+
+  | Status (or Bug column) | Run? |
+  |---|---|
+  | Open / In progress / empty (未実施, 実施中, Đang test…) | **Run** |
+  | Blocked / CNT / Could Not Test (ブロック, 実施不可…) | SKIPPED |
+  | Has a bug — status Bug / Fail / NG / Reopen / Resolved / Fixed, or the Bug column filled | SKIPPED, until the user asks for a retest: `createRun({ retest: ['TC_ID', …] })` or `retest: true` (all) |
+  | Pass / Done / Closed | SKIPPED (already done) |
+  | Other value | SKIPPED (reason shows the value) |
+
+  No Status column → all run (the Status is normally empty). Only the user can turn the filter off (`statusFilter: false`).
+  **Blocked / CNT / bug reported later by PM or dev and told by the user in chat** → do not edit the testcase file;
+  pass them in the next run: `createRun({ statusOverrides: { TC_001: 'Blocked', TC_007: 'CNT', TC_009: 'Bug PRJ-12' } })`
+  (overrides the file; the report says "reported by PM / dev"). Markdown: a
+  `**Status:** Blocked` / `**Bug:** PRJ-12` line in the testcase section works the same.
+- **Test scope** — ask if the user did not say:
+  - **Happy case** (default, `createRun({ scope: 'happy' })`): testcases whose expected result is an error / validation
+    message are **SKIPPED** automatically ("Error-message testcase — not run in a happy-case run"). If the user asks to
+    include the error messages: `createRun({ scope: 'happy', errorMessages: true })`.
+  - **Full regression** (`createRun({ scope: 'regression' })`): every testcase runs, error-message testcases included —
+    for data created from CMS, UI, API and AWS.
+  - Error messages are tested **only through the testcases of the file**. Never add flows or negative cases that are
+    not in the testcase file. A testcase is detected as an error-message case from its expected result ("error",
+    "is required", "invalid", "not allowed", "422", エラー, 必須, lỗi, bắt buộc…; "no errors" does not count); override with
+    `run.case(id, fn, { errorCase: true | false })`. The report shows the scope.
+
 ### 4. Decide the evidence for each testcase (your judgement)
 
 | Situation | Evidence |
@@ -174,6 +212,136 @@ Script rules:
   this conversation. Use parameters (`?` for MySQL, `$1` for PostgreSQL) instead of concatenating values.
 - A DB/AWS/API problem that prevents checking (cannot connect, no credentials, SQL error) → BLOCKED automatically.
   A check that runs and does not match → FAIL.
+
+### 5b. Incomplete or unclear steps — work them out from the page
+
+The user may give only a testcase file. Steps can be missing or vague ("register a user", "fill in the form"). Do not
+stop and do not mark them BLOCKED just because the wording is short:
+1. Open the screen with the Playwright MCP browser and read the DOM (`browser_snapshot`): find the fields, blocks/sections,
+   dropdowns, date pickers and buttons the step needs.
+2. Do the missing actions in the script and record each one with `ev.inferred('Clicked "Next" to reach the confirm screen')`.
+3. Verify the expected result exactly as written. Inferred actions do not change the expected result. If it matches →
+   PASS. Reports list the inferred actions as "Inferred" for the user to review.
+4. BLOCKED only when the page still does not show how to do it (element absent, needs data/account you do not have).
+
+### 5c. Test data and forms
+
+- **Test data = fixed, meaningful English values** that look like real input — never random strings, timestamps, UUIDs
+  or "asdf/test123". Use the testcase's test data when given. Same data on every rerun.
+- Type the data the test creates with `ev.fillData()`: it appends the marker **VL Test** in a form the field accepts
+  (text "Customer feedback about delivery VL Test", email "john.smith.vltest@example.com", URL ".../vl-test";
+  number/tel/date/pattern fields keep a valid plain value; maxlength respected). Use plain `ev.fill()` only for login
+  credentials, search keys and values that must match existing data.
+- **Select boxes and dates: choose exactly what the testcase says** (`ev.selectData()`, `ev.pickDate()` or click the
+  option / calendar day). If the testcase does not say, choose the value that fits the scenario — never a random option.
+- **Fill every block/section of the form** with valid data — also the required fields the testcase does not mention —
+  so the submission is valid and no case is missed. Before submitting, `await ev.emptyRequiredFields()` must return
+  `[]` (fill what it lists; for multi-step forms check each page).
+- **Buttons: check them all.** On each screen under test call `ev.checkButtons(scope, { expect })` — every visible
+  button is outlined in one screenshot and recorded (label, enabled/disabled); `expect` verifies the states the testcase
+  states. Click and verify the result of every button the testcase names. Never click destructive buttons (delete,
+  pay, send to real users…) unless the testcase asks for it.
+
+### 5d. API and AWS test data (files per testcase)
+
+- **AWS (e.g. upload with `aws s3 cp`)**: generate the file to upload from the testcase, or from the sample file the
+  user gives during the test, with `ev.testDataFile(name, content | { from: sample }, { expect })` **before** the AWS
+  command. Meaningful English data, VL Test marker in text values and in the file name (`customers_vltest.csv`).
+  The file goes to `aws-test-data/case_XX_<TestCaseID>/` (same tree as `evidences/`) and is **checked right away**
+  (`expect`: csv header/rows, json keys, size, VL Test…); invalid → BLOCKED, nothing is uploaded. Then upload the
+  returned `path` (`allowWrite: true` only with the user's approval) and verify with read-only commands.
+- **API**: payloads built before the call follow the same flow with `kind: 'api'` (`api-test-data/case_XX_<ID>/`; the
+  returned `data` is the parsed JSON to send). Every `ev.api` / `ev.captureApi` request is also saved there
+  automatically (secrets masked).
+- `run.finish()` writes **API collections** to `api-test-data/`: Postman (collection + environment), a Bruno collection
+  (VS Code extension / Bruno app) with one folder per testcase, asserts from the run's checks, and a `.env`. Each
+  `api-test-data/case_XX_<ID>/` also gets `curl.txt` — the cURL of that testcase's calls (security values as `${VAR}`). Normal
+  values in `.env` are filled; **security values (username, password, token, key, cookie…) are left empty** for the
+  user to fill. Turn off with `createRun({ apiCollections: false })`.
+
+### 5e. AWS flow — required evidence
+
+For an AWS testcase (file → S3 → Lambda / Batch → DB), record **all** of these, each in the testcase's evidence folder:
+
+| Evidence | Helper |
+|---|---|
+| Test data file (validated before upload) | `ev.testDataFile(...)` → `aws-test-data/case_XX_<ID>/` |
+| Upload log + object in S3 (size = local file) | `ev.s3Upload(file, 's3://…', { allowWrite: true })` — write, user's approval |
+| Lambda run (START, END/REPORT, no ERROR, expected log lines) + full log | `ev.lambdaRun(name, { filter, mustContain })` |
+| Batch job (created after the upload → SUCCEEDED/FAILED, poll history) + its log | `ev.batchJob({ jobQueue, jobName })` |
+| DynamoDB item(s) | `ev.dynamo({ table, key \| keyCondition+values, expect })` |
+| Database rows (MySQL / PostgreSQL — same connection as DBeaver) | `ev.dbRecord(...)` / `ev.sql(...)` |
+| Any other log group | `ev.awsLogs({ logGroup, filter, mustContain })`; anything else to wait for: `ev.awsWaitFor(args, until)` |
+
+Logs and jobs are searched from the time of the last `s3Upload` of the testcase (`since` to override) and by the
+file name, so logs of other people's runs are not mixed in. The report gets an **AWS timeline** (upload → Lambda →
+Batch). Ask the user for the Lambda function name, Batch job queue/name, DynamoDB table and DB connection if the
+testcase/specs do not say.
+
+### 5f. DB check after creating or changing data
+
+When the testcase step or expected result asks to check the data in the DB (data saved / updated / deleted / imported)
+— after a UI submit, CMS create/edit, API POST/PUT/PATCH/DELETE or AWS import — **write the query yourself** and
+verify the record:
+- Find the record by what the test entered (VL Test values, email, the id returned by the API/UI); select only the
+  columns the expected result is about (+ id, status, created/updated time).
+- Prefer `ev.dbRecord(table, where, { columns, orderBy, expect })` (parameterised, engine-aware); use `ev.sql` for joins.
+- Every query (SQL and DynamoDB) is listed in order in `evidences/case_XX_<ID>/queries.txt`; each SQL also has its
+  own `.sql` (re-run in DBeaver), `.csv`, `.json` and image.
+- DB connection from DBeaver: `node scripts/db-profile.js dbeaver` (list) → `… dbeaver "<connection>" <name>` copies
+  engine/host/port/database; the user fills DB_USER / DB_PASSWORD.
+
+### 5g. CMS → Frontend (website / app) — only when the testcase asks
+
+Apply these checks **only when a step or expected result of the testcase mentions the Frontend** (website, public
+page, app, "displayed to users"…) — whether the data comes from the CMS, an API or an AWS import. No mention → skip.
+
+| Target | Helper |
+|---|---|
+| Record created in the CMS is in the CMS list (row found, column by column) | `ev.expectListItem(list, 'Title VL Test', { columns: { Title, Status, … }, search })` |
+| Data shown on the Frontend | `const front = await tc.openPage('/news', { fresh: true })` (guest; full URL for another site), `const f = ev.onPage(front)` |
+| API of the Frontend returns the data (payload + response) | `f.captureApi('/api/…', () => f.goto(...), { expect: [{ path: 'response.body.data', hasItem: { title, status } }] })` |
+| Data displayed correctly, no UI error | `f.checkDisplay(scope, { texts: [values] })` (visible, no undefined/null/NaN/[object Object]/Invalid Date/{{ }}/&lt;/broken encoding, no broken image, not cut off, no horizontal overflow) + `f.expectNoPageErrors()` (console error, JS exception, failed request, HTTP 4xx/5xx → `page-errors.txt`) |
+| Same values in CMS / API / Frontend / DB | `ev.compareData('Article', { CMS, API, 'Website UI': ui, DB: row }, ['title', 'status', …])` → one comparison table |
+
+Text cut off on purpose (ellipsis in a card) → `checkDisplay(..., { allowTruncated: true })` only when the design says so.
+
+### 5h. File upload fields (image, gif, document…)
+
+When data created in the CMS/UI has a file upload, test **every allowed format and the formats that must be refused**
+— take the allowed list, size limit (and any other rule) from the requirement/testcase; never guess them. Generate the
+files, do not ask the user for them:
+
+```js
+const files = await ev.uploadTestFiles({ allowed: ['jpg', 'png', 'gif'], maxBytes: 2 * 1024 * 1024 });
+await ev.checkUploads(page.locator('input[type=file]'), files, {
+  accepted: page.locator('.preview'), rejected: page.locator('.error-message'),
+  after: async () => { /* e.g. click Save when the app validates on submit */ },
+});
+```
+
+- Generated (real, openable, "VL Test" inside): png / jpg / webp (drawn in the browser), animated gif, bmp, svg, pdf,
+  docx, xlsx, zip, txt, csv, json, html, php, js → `upload-test-data/case_XX_<ID>/`, checked to open before use.
+- Allowed formats → must be **accepted**; every other format → must be **rejected**; plus edge cases: upper-case
+  extension and Japanese file name (accept), exactly the size limit (accept), 1 byte over (reject), empty file
+  (reject), fake content with an allowed extension (reject), double extension `.jpg.php` (reject).
+- Formats that cannot be generated (video, heic…) are noted in the report — use a user sample:
+  `uploadTestFiles({ allowed, samples: { mp4: 'path/to/sample.mp4' } })`. Custom refusal list: `rejected: [...]`.
+- Each file: one screenshot (input + preview/error outlined) and one check row with the message shown. After the
+  matrix, upload one allowed file and continue the testcase flow (save, list, Frontend…).
+
+### 5i. Error-message testcases (full regression, or when asked)
+
+Implement exactly what the error-message testcase says:
+- **UI / CMS**: `ev.expectErrorMessage('Title is required', { field, value: '', submit, errors, notSaved })` — the
+  message from the expected result is shown (native browser validation counts), the field and message are outlined,
+  and `notSaved` proves the data was not created.
+- **API**: `ev.apiErrors(validRequest, [{ kind: 'missing:title', status: 422, message: 'title is required' }], { messagePath })`
+  — kinds `missing:<field>`, `wrongType:<field>`, `tooLong:<field>:<n>`, `noAuth`, `empty` or `{ spec }`; 5xx is a FAIL.
+- **AWS**: the invalid file named by the testcase (`ev.testDataFile`) → `ev.s3Upload` → `ev.lambdaRun` / `ev.awsLogs`
+  with `mustContain` the error (and `failOn: null` when an error line is the expected result) → `ev.dbRecord` expecting
+  `rowCount: 0`.
+- File uploads: the refused formats of `checkUploads` are error cases too — run them when the testcase asks for them.
 
 ### 6. Run, then review the results
 
@@ -254,7 +422,7 @@ SKIPPED and pre-blocked (`run.block`) testcases have no evidence folder; they ar
 `browser: { name: 'chromium'|'firefox'|'webkit', headless, slowMo, launchOptions }`, `contextOptions` (viewport, storageState, httpCredentials, locale…),
 `video` (default true), `videoMode` (`'auto'` default: Playwright video if ffmpeg exists, else Chrome screencast | `'native'` | `'screencast'`),
 `caption` (default true), `highlightMs` (default 700),
-`basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000),
+`testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000),
 `db` (default DB connection name for `ev.sql`), `aws: { profile, region }` (defaults for `ev.aws`), `overlayMs` (how long API/DB/AWS evidence stays on screen in the video, default 1500; 0 = no overlay).
 To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'msedge'`, or `executablePath`).
 
@@ -268,7 +436,32 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 |---|---|
 | `goto(url)` | navigate; failure → BLOCKED |
 | `click(locator, { screenshot, label })` | orange highlight → (screenshot) → click |
-| `fill(locator, value, { mask })` | blue highlight → fill; `mask` hides the value in reports |
+| `fill(locator, value, { mask })` | blue highlight → fill; `mask` hides the value in reports. Credentials, search keys |
+| `fillData(locator, value, { label })` | test data: fill with the **VL Test** marker in a valid form; returns the typed value |
+| `selectData(locator, option, { label })` | native `<select>`: choose by label, then value; option missing → BLOCKED (lists options) |
+| `pickDate(locator, 'YYYY-MM-DD', { label, format })` | date/datetime-local/month input, or text field in `format` (default YYYY/MM/DD) |
+| `emptyRequiredFields(scope?)` | required fields still empty in all blocks → `[{ label, name }]` |
+| `checkButtons(scope?, { expect })` | all visible buttons: screenshot + check per button; `expect` { 'Save': 'enabled' \| 'disabled' \| 'visible' } |
+| `testDataFile(name, content \| { from }, { kind: 'aws'\|'api', expect, source })` | test data file in `aws-test-data/`/`api-test-data/` `case_XX_ID/`, validated before use (invalid → BLOCKED); returns `{ path, rel, data }` |
+| `s3Upload(file, s3Uri, { allowWrite })` | S3 upload (write) + head-object proof; sets the time used by the log/job helpers |
+| `lambdaRun(name, { filter, mustContain, logGroup })` | waits for the Lambda log (START … REPORT), no error lines, saves `cloudwatch.log` |
+| `batchJob({ jobQueue, jobName \| jobId, expectStatus })` | finds the job created after the upload, waits for the end, checks status, saves its log |
+| `awsLogs({ logGroup, stream, filter, since, until, mustContain, failOn })` | CloudWatch log evidence (image + full `.log`) |
+| `awsWaitFor(args, until, { timeout, interval })` | poll a read-only AWS command until a condition; poll history saved |
+| `dynamo({ table, key \| keyCondition, values, expect })` | DynamoDB get-item / query; check `item.*`, `items[n].*`, `count` |
+| `dbRecord(table, where, { columns, orderBy, expect })` | generated parameterised SELECT for the record the step created |
+| `tc.openPage(url, { fresh, baseURL, name })` / `ev.onPage(page)` | another page in the testcase (front site, guest) / use any helper on it |
+| `expectListItem(list, match, { columns, search, row })` | the created record is in the list; columns checked by header; row highlighted |
+| `checkDisplay(scope, { texts, allowTruncated, ignore })` | values visible + no placeholder/garbage text, broken image, cut-off value, horizontal overflow |
+| `expectNoPageErrors({ since: 'step'\|'case', ignore })` | no console error / JS exception / failed request / HTTP ≥ 400 on the testcase pages |
+| `compareData(title, sources, fields)` | same values across CMS / API / UI / DB — comparison table image + json |
+| `timeline(text)` | add an event to the testcase AWS timeline |
+| check op `hasItem` | `{ path: 'response.body.data', hasItem: { title: 'X VL Test' } }` — array contains an item with these fields |
+| `uploadTestFiles({ allowed, maxBytes, minBytes, rejected, samples })` | generate + validate upload files (allowed / refused formats + edge cases) → `[{ name, path, expect, reason }]` |
+| `checkUploads(input, files, { accepted, rejected, observe, before, after, reset })` | upload each file, compare accepted/rejected with the expectation, screenshot per file |
+| `expectErrorMessage(message, { field, value, submit, errors, notSaved })` | error-message testcase on UI/CMS: message shown, data not saved |
+| `apiErrors(validSpec, cases, { messagePath })` | error-message testcase on an API: 4xx (or given status) + message, never 5xx |
+| `inferred(text)` | record an action not spelled out in the testcase (shown as "Inferred" in reports) |
 | `screenshot(label, { highlight, shape: 'rect'|'circle', color, fullPage })` | screenshot with highlighted targets |
 | `highlight(locator, opts)` / `unhighlight(h)` | keep a highlight on screen (e.g. during video) |
 | `expectVisible(loc, desc)` / `expectHidden(loc, desc)` | visibility checks (+ screenshot) |

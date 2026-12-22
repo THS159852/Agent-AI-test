@@ -86,6 +86,150 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
 > ⚠️ File testcase gốc **không bao giờ bị sửa**. Expected result không bị thay đổi theo suy đoán — nếu thấy
 > không khớp với requirement/source code, AI chỉ **báo cáo**, vẫn chạy theo expected result đang ghi.
 
+### Chỉ cần đưa testcase — AI tự làm phần còn lại
+
+- **Bước thiếu hoặc khó hiểu:** AI mở màn hình, đọc DOM để tìm field, block, dropdown, lịch chọn ngày, button rồi tự làm
+  bước còn thiếu. Kết quả mong đợi giữ đúng như testcase; đúng → **PASS**, và report ghi rõ các thao tác **"Inferred"**
+  (tự suy ra) để bạn xem lại. Chỉ BLOCKED khi trên trang không có cách làm.
+- **Dữ liệu test:** giá trị cố định, **tiếng Anh có nghĩa**, giống dữ liệu thật — không random. Mọi ô AI nhập dữ liệu đều có
+  dấu **VL Test** theo dạng ô cho phép:
+
+  | Loại ô | Ví dụ |
+  |---|---|
+  | Chữ (tên, tiêu đề, địa chỉ, ghi chú…) | `Customer feedback about delivery VL Test` |
+  | Email | `john.smith.vltest@example.com` |
+  | URL | `https://example.com/shop/vl-test` |
+  | Số, số điện thoại, ngày, mã có định dạng | giá trị hợp lệ, không thêm chữ (ô không nhận chữ) |
+
+  Ô đăng nhập và ô tìm dữ liệu có sẵn không thêm VL Test.
+- **Selectbox / chọn ngày:** chọn đúng giá trị testcase yêu cầu (không chọn ngẫu nhiên).
+- **Form nhiều block:** điền **đủ mọi block** và mọi field bắt buộc (kể cả field testcase không nhắc) để form hợp lệ.
+- **Button:** mỗi màn hình được kiểm tra **tất cả button** (hiển thị, nhãn, bật/tắt) kèm ảnh khoanh từng button; button
+  testcase nhắc tới thì bấm và kiểm tra kết quả. Button nguy hiểm (xoá, thanh toán…) chỉ bấm khi testcase yêu cầu.
+
+### Data test API và AWS
+
+Trong folder kết quả có thêm (cây folder giống `evidences/`, mỗi case một folder `case_XX_<TestCaseID>`):
+
+```
+result_runtest_ddmm_hhmm/
+├── evidences/case_01_TC_xxx/ …
+├── aws-test-data/case_01_TC_xxx/customers_vltest.csv     file đem upload bằng AWS CLI
+└── api-test-data/
+    ├── case_01_TC_xxx/01_step1_POST_api_login.json        request đã gửi (đã che mật khẩu/token)
+    ├── case_01_TC_xxx/curl.txt                            cURL của các API trong case đó
+    ├── postman/  (collection + environment)                → import vào Postman (Windows)
+    ├── bruno/<tên file testcase>/  (+ .env)                → mở bằng Bruno trên VS Code (Windows) / Bruno app (Mac)
+    └── README.md
+```
+
+- **AWS:** file upload được sinh theo testcase, hoặc theo file mẫu bạn đưa lúc test. File được **kiểm tra trước khi
+  upload** (đúng cột, số dòng, đọc được…). Sai thì case BLOCKED và không upload gì.
+- **API:** collection sinh tự động từ các API đã chạy. Bruno/Postman có sẵn assert lấy từ kết quả mong đợi.
+- **cURL:** mỗi case có `curl.txt` chứa lệnh cURL của các API trong case đó. Giá trị bảo mật là biến `${PASSWORD}`…,
+  chạy `set -a; . "../bruno/<tên>/.env"; set +a` trước (bash/zsh trên Mac, Git Bash trên Windows) rồi copy lệnh để chạy.
+- **File `.env`** (trong `bruno/<tên>/`): giá trị thường (BASE_URL, email, mã sản phẩm…) đã điền sẵn. **Giá trị bảo mật
+  (username, password, token, key…) để trống — bạn tự điền.** Postman: điền cùng tên biến trong environment.
+  Không commit/chia sẻ file `.env` sau khi đã điền.
+
+### Test AWS — evidence bắt buộc của mỗi case
+
+| Evidence | Nội dung |
+|---|---|
+| File upload | File data test (đã kiểm tra trước khi upload) trong `aws-test-data/case_XX_<ID>/` |
+| Upload lên S3 | Log lệnh upload + object trên S3 (dung lượng khớp file gốc). Upload là thao tác ghi nên AI hỏi bạn trước |
+| Lambda | Log CloudWatch: START → END/REPORT, thời gian chạy, không có ERROR; file `.log` đầy đủ |
+| Batch | Job được tạo sau khi upload → RUNNING → SUCCEEDED/FAILED (lịch sử từng lần kiểm tra) + log của job |
+| DB | DynamoDB (item) và MySQL/PostgreSQL (cùng kết nối bạn dùng trong DBeaver) |
+| Timeline | Trong evidence-report: giờ upload → Lambda → Batch |
+
+Lấy kết nối DB từ DBeaver: `node scripts/db-profile.js dbeaver` (xem danh sách) rồi
+`node scripts/db-profile.js dbeaver "<tên kết nối>" <tên>`. Host/port/database được copy, **username/password để trống
+cho bạn tự điền**.
+
+### Kiểm tra DB sau khi tạo/sửa dữ liệu
+
+Khi testcase yêu cầu kiểm tra DB sau bước tạo/sửa dữ liệu (submit UI, tạo trên CMS, gọi API, import qua AWS), AI
+**tự viết câu query** để kiểm tra bản ghi và lưu vào evidence:
+- `evidences/case_XX_<ID>/queries.txt`: tất cả câu query (SQL và DynamoDB) của case đó, **theo thứ tự chạy**.
+- Mỗi câu SQL có thêm file `.sql` (mở trong DBeaver để chạy lại), `.csv`, `.json` và ảnh kết quả. Cột nhạy cảm
+  (token, password…) bị che `***`.
+
+### Tạo trên CMS → kiểm tra Frontend (chỉ khi testcase yêu cầu)
+
+Chỉ làm khi step hoặc expected result của testcase có nhắc tới Frontend (website, trang public, app…), áp dụng cho cả
+testcase CMS, API và AWS. Không nhắc thì bỏ qua.
+
+| Mục tiêu | Skill kiểm tra |
+|---|---|
+| Data trong list của CMS | Tìm đúng dòng vừa tạo (VL Test), kiểm tra từng cột (tiêu đề, trạng thái, ngày…), khoanh dòng trong ảnh |
+| Data ngoài Frontend | Mở trang ngoài như khách (không đăng nhập CMS), tìm đúng bài/bản ghi vừa tạo |
+| API trả về đúng | Payload + response của API trang ngoài gọi, response phải chứa bản ghi vừa tạo |
+| UI hiển thị đúng / có lỗi không | Giá trị hiển thị đủ; không có `undefined`, `null`, `NaN`, `[object Object]`, `Invalid Date`, `{{ }}`, lỗi font; không ảnh hỏng, không bị cắt chữ, không tràn ngang; không lỗi console/JS/API 4xx-5xx (lưu `page-errors.txt`). Chỗ lỗi được khoanh đỏ |
+| Dữ liệu khớp nhau | Một bảng so sánh từng field giữa CMS / API / Frontend / DB |
+
+### Upload file (ảnh, gif, tài liệu…)
+
+Khi dữ liệu tạo trên CMS/UI có upload file, AI lấy **định dạng cho phép và giới hạn dung lượng từ yêu cầu/testcase**, rồi
+**tự sinh file** để upload (mở được thật, có chữ "VL Test"), lưu ở `upload-test-data/case_XX_<ID>/`:
+
+| Nhóm file | Kỳ vọng |
+|---|---|
+| Mỗi định dạng được phép (vd: jpg, png, gif động) | Được chấp nhận |
+| Mọi định dạng khác (pdf, txt, svg, webp, bmp, docx, xlsx, csv, zip, html, php, js…) | Bị từ chối |
+| Đuôi viết hoa (`.JPG`), tên file tiếng Nhật | Được chấp nhận |
+| Đúng bằng giới hạn dung lượng | Được chấp nhận |
+| Vượt giới hạn 1 byte, file 0 byte | Bị từ chối |
+| File text đổi đuôi thành `.jpg`, đuôi kép `.jpg.php` | Bị từ chối |
+
+Mỗi file có 1 ảnh evidence (khoanh ô upload + preview hoặc thông báo lỗi) và 1 dòng kết quả ghi cả thông báo màn hình
+hiển thị. Định dạng không tự sinh được (video, heic…) sẽ ghi chú trong report để bạn đưa file mẫu.
+
+### Định dạng testcase đọc được
+
+| Nguồn | Ghi chú |
+|---|---|
+| Excel `.xlsx/.xlsm`, LibreOffice `.ods` | Đọc mọi sheet |
+| CSV / TSV | |
+| Markdown `.md`, `.txt` | Dạng bảng hoặc từng mục `## TC_ID: tiêu đề` |
+| Word `.docx` | Bảng và tiêu đề trong file Word |
+| HTML `.html` | Trang xuất từ Confluence, Google Docs, trang web đã lưu |
+| JSON | |
+| **Backlog Documents / Wiki** | Đưa link hoặc ID, AI đọc qua Backlog MCP (chỉ đọc), lưu thành `<tên>.backlog.json` trong folder testcase của dự án rồi chạy; folder kết quả nằm cạnh file đó |
+| File đính kèm trên Backlog (Excel/Word) | Tải về folder testcase rồi chạy |
+
+Không đọc trực tiếp: `.xls` (cũ), `.doc`, `.pdf`, `.numbers` → lưu lại thành `.xlsx` / `.docx` / `.md`. Google Sheets → tải về `.xlsx`.
+
+### Case nào được chạy (cột Status / Bug trong file testcase)
+
+Áp dụng cho mọi lần chạy, mọi loại testcase (UI, CMS, API, AWS):
+
+| Status (hoặc cột Bug) | Kết quả |
+|---|---|
+| Open / In progress / để trống (未実施, 実施中, Đang test…) | **Chạy test** |
+| Blocked / CNT (Could Not Test) | SKIPPED |
+| Có bug (status Bug / Fail / NG / Reopen / Resolved / Fixed, hoặc cột Bug có mã bug) | SKIPPED — chỉ chạy khi bạn yêu cầu **retest** (một vài case hoặc tất cả) |
+| Pass / Done / Closed | SKIPPED (đã xong) |
+| Giá trị khác | SKIPPED, report ghi rõ giá trị |
+
+Status mặc định để trống (= chạy). Sau khi chạy, PM/dev báo case nào **Blocked / CNT / có bug** thì bạn báo trong chat,
+lần chạy sau AI tự skip các case đó — **không sửa file testcase**. File không có cột Status thì chạy hết. Report ghi lý do skip của từng case. File Markdown: dòng `**Status:** Blocked`
+hoặc `**Bug:** PRJ-12` trong phần của case cũng được hiểu như vậy.
+
+### Happy case và Full regression
+
+| Chế độ | Case error message trong file testcase |
+|---|---|
+| **Happy case** (mặc định) | Không chạy — tự đánh dấu SKIPPED kèm lý do. Muốn chạy thì bạn yêu cầu thêm khi chạy happy case |
+| **Full regression** | Chạy hết, kể cả error message của dữ liệu tạo từ CMS, UI, API, AWS |
+
+- Chỉ chạy **các case có trong file testcase** — không tự thêm luồng hay case lỗi ngoài testcase.
+- Case error message được nhận biết từ expected result ("error", "is required", "invalid", "not allowed", "422", エラー,
+  必須, lỗi, bắt buộc…). "Không có lỗi" / "without errors" không tính là case lỗi.
+- UI/CMS: kiểm tra đúng câu thông báo lỗi, khoanh ô nhập và thông báo, và xác nhận dữ liệu **không** bị lưu.
+- API: status 4xx (hoặc đúng status trong testcase) + câu thông báo trong response; lỗi 5xx là FAIL.
+- Report ghi rõ chế độ đã chạy (Test scope).
+
 ## 4. Folder kết quả
 
 Sau mỗi lần chạy, một folder mới được tạo **ngang hàng với file testcase**, tên `result_runtest_ddmm_hhmm`

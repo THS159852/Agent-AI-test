@@ -42,6 +42,23 @@ function writeCaseEvidenceReport(file, r) {
     L.push(`| ${s.no} | ${mdCell(s.action)} | ${mdCell(s.expected)} | ${mdCell(s.actual)} | ${ICON[s.status] || ''} ${s.status}${s.reason && s.status !== 'PASS' ? '<br>' + mdCell(s.reason) : ''} | ${evid || '-'} | ${s.timestamp || '-'} |`);
   }
   L.push('');
+  const inferred = r.steps.flatMap((s) => (s.inferred || []).map((t) => `- Step ${s.no}: ${t}`));
+  if (inferred.length) L.push('## Inferred steps', '', '_Actions not spelled out in the testcase, worked out from the page (DOM) — please review._', '', ...inferred, '');
+  const entered = r.steps.flatMap((s) => (s.entered || []).map((t) => `- Step ${s.no}: ${t}`));
+  if (entered.length) L.push('## Test data entered', '', ...entered, '');
+  const tl = r.steps.flatMap((s) => (s.timeline || []).map((t) => ({ ...t, step: s.no }))).sort((a, b) => a.at - b.at);
+  if (tl.length) {
+    L.push('## AWS timeline', '', '| Time | Step | Event |', '|---|---|---|');
+    tl.forEach((t) => L.push(`| ${t.time} | ${t.step} | ${mdCell(t.text)} |`));
+    L.push('');
+  }
+  const dataFiles = r.steps.flatMap((s) => (s.dataFiles || []).map((d) => ({ ...d, step: s.no })));
+  if (dataFiles.length) {
+    L.push('## Test data files', '', '_Generated for this testcase and checked before use. Paths are relative to the result folder._', '',
+      '| Step | File | Based on | Content | Check |', '|---|---|---|---|---|');
+    dataFiles.forEach((d) => L.push(`| ${d.step} | \`${d.file}\` | ${mdCell(d.source || '-')} | ${mdCell(d.summary)} | ${d.ok ? '✅ OK' : '❌ ' + mdCell(d.problems.join('; '))} |`));
+    L.push('');
+  }
   const checks = r.steps.flatMap((s) => s.checks.map((k) => ({ ...k, step: s.no })));
   if (checks.length) {
     L.push('## Verifications', '', '| Step | Check | Result | Actual | Timestamp |', '|---|---|---|---|---|');
@@ -83,6 +100,7 @@ function writeSummaryMd(file, data) {
   L.push(`| Testcase file | \`${r.testcaseFile}\` (${r.inputFormat}) |`);
   if (r.baseURL) L.push(`| Base URL | ${r.baseURL} |`);
   if (r.environment) L.push(`| Environment | ${mdCell(r.environment)} |`);
+  if (r.scope) L.push(`| Test scope | ${mdCell(r.scope)} |`);
   if (r.awsIdentity) L.push(`| AWS role (assumed) | ${mdCell(r.awsIdentity)} |`);
   L.push(`| Browser | ${r.browser} |`, `| Started | ${r.startedAt} |`, `| Ended | ${r.endedAt} |`);
   if (r.analysisReport) L.push(`| Pre-execution analysis | [${r.analysisReport}](${r.analysisReport}) |`);
@@ -114,7 +132,7 @@ function writeHtml(file, data) {
   const cards = ORDER.map((k) => `<div class="card"><div class="n" style="color:#${COLOR[k]}">${s[k]}</div><div>${k}</div></div>`).join('');
   const rows = data.cases.map((c, i) => {
     const base = c.evidenceFolder ? `../${c.evidenceFolder}/` : '';
-    const steps = c.steps.map((st) => `<tr><td>${esc(st.no)}</td><td>${esc(st.action)}</td><td>${esc(st.expected)}</td><td>${esc(st.actual)}</td>
+    const steps = c.steps.map((st) => `<tr><td>${esc(st.no)}</td><td>${esc(st.action)}</td><td>${esc(st.expected)}</td><td>${esc(st.actual)}${(st.inferred || []).length ? `<div class="why">Inferred: ${esc(st.inferred.join('; '))}</div>` : ''}${(st.entered || []).length ? `<div class="muted">Data: ${esc(st.entered.join('; '))}</div>` : ''}</td>
       <td><span class="b" style="background:#${COLOR[st.status]}">${st.status}</span>${st.reason && st.status !== 'PASS' ? `<div class="why">${esc(st.reason)}</div>` : ''}</td>
       <td>${st.evidences.map((f) => (/\.(png|jpe?g)$/i.test(f) ? `<a href="${esc(enc(base + f))}" target="_blank"><img src="${esc(enc(base + f))}" loading="lazy" alt="${esc(f)}"></a>` : `<a class="att" href="${esc(enc(base + f))}" target="_blank">📎 ${esc(f)}</a>`)).join('')}</td><td class="ts">${esc(st.timestamp || '')}</td></tr>`).join('');
     const video = c.video ? `<video controls preload="none" src="${esc(enc(base + c.video))}"></video>` : '';
@@ -278,7 +296,8 @@ async function writeAllReports(dir, data, parsed) {
   // Auto-selected export by input format
   if (parsed.format === 'xlsx') await exportXlsx(w('testcase_results.xlsx'), data, parsed);
   else if (parsed.format === 'csv') { exportCsv(w('testcase_results.csv'), data, parsed); await exportXlsx(w('testcase_results.xlsx'), data, parsed); }
-  else if (parsed.format === 'md') exportMd(w('testcase_results.md'), data);
+  else if (parsed.format === 'ods') { exportCsv(w('testcase_results.csv'), data, parsed); await exportXlsx(w('testcase_results.xlsx'), data, parsed); }
+  else if (['md', 'docx', 'html', 'backlog'].includes(parsed.format)) { exportMd(w('testcase_results.md'), data); await exportXlsx(w('testcase_results.xlsx'), data, parsed); }
   else if (parsed.format === 'json') {
     const orig = JSON.parse(fs.readFileSync(parsed.file, 'utf8').replace(/^\uFEFF/, ''));
     const arr = Array.isArray(orig) ? orig : (orig.testcases || orig.testCases || orig.cases || orig.tests || []);

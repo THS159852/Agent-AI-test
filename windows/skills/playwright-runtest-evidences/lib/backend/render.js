@@ -149,4 +149,4 @@ async function showOverlay(page, html, ms = 1500) {
   await page.evaluate(() => { const e = document.getElementById('__pw_ev_backend_overlay'); if (e) e.remove(); }).catch(() => {});
 }
 
-module.exports = { apiHtml, sqlHtml, awsHtml, renderToPng, showOverlay, pretty, typeOf };
+module.exports = { page, apiHtml, sqlHtml, awsHtml, renderToPng, showOverlay, pretty, typeOf };

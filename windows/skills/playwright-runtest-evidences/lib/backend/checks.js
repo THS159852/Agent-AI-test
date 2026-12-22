@@ -59,8 +59,10 @@ const OPS = {
   lte: (a, e) => Number(a) <= Number(e),
   length: (a, e) => a !== undefined && a !== null && (a.length === Number(e)),
   oneOf: (a, e) => (e || []).some((x) => looseEqual(a, x)),
+  // array has an item whose fields equal every field of e (partial match), e.g. { title: 'X VL Test', status: 'PUBLISHED' }
+  hasItem: (a, e) => Array.isArray(a) && a.some((it) => it && typeof it === 'object' && Object.entries(e || {}).every(([k, v]) => looseEqual(getPath(it, k).value, v))),
 };
-const OP_LABEL = { equals: '=', notEquals: '≠', contains: 'contains', notContains: 'not contains', matches: 'matches', exists: 'exists', type: 'type', gt: '>', gte: '≥', lt: '<', lte: '≤', length: 'length =', oneOf: 'one of' };
+const OP_LABEL = { equals: '=', notEquals: '≠', contains: 'contains', notContains: 'not contains', matches: 'matches', exists: 'exists', type: 'type', gt: '>', gte: '≥', lt: '<', lte: '≤', length: 'length =', oneOf: 'one of', hasItem: 'has item' };
 
 const KNOWN_KEYS = new Set([...Object.keys(OPS), 'path', 'description']);
 /**
@@ -118,4 +120,4 @@ function maskText(s) {
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/g, '$1***');
 }
 
-module.exports = { evaluate, getPath, maskDeep, maskText, isSensitiveKey, typeOf };
+module.exports = { expand, evaluate, getPath, maskDeep, maskText, isSensitiveKey, typeOf };
