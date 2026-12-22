@@ -4,7 +4,7 @@
  * Maintainer script: build the Claude Code plugin version of this skill.
  *
  *   node scripts/build-plugin.js [outDir]
- *   default outDir: <repo>/plugins/playwright-runtest-evidences   (F:/Vietlink/skills/plugins/...)
+ *   default outDir: <Agent-AI-test>/plugins-build/playwright-runtest-evidences   (git-ignored)
  *
  * Layout produced:
  *   <outDir>/.claude-plugin/plugin.json
@@ -17,7 +17,7 @@ const path = require('path');
 
 const NAME = 'playwright-runtest-evidences';
 const skillDir = path.join(__dirname, '..');
-const outDir = path.resolve(process.argv[2] || path.join(skillDir, '..', '..', 'plugins', NAME));
+const outDir = path.resolve(process.argv[2] || path.join(skillDir, '..', '..', '..', 'plugins-build', NAME));
 const pkg = require(path.join(skillDir, 'package.json'));
 
 if (!fs.existsSync(path.join(skillDir, 'lib', 'vendor', 'playwright-core', 'package.json'))) {

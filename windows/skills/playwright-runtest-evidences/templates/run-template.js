@@ -7,7 +7,7 @@
  * BLOCKED "not verified", never as PASS.
  */
 const path = require('path');
-const { createRun } = require(path.join('__SKILL_DIR__', 'lib'));   // e.g. F:/Vietlink/skills/skills/playwright-runtest-evidences
+const { createRun } = require(path.join('__SKILL_DIR__', 'lib'));   // e.g. F:/Vietlink/agent/Agent-AI-test/windows/skills/playwright-runtest-evidences
 
 (async () => {
   const run = await createRun({

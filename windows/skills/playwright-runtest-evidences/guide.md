@@ -24,20 +24,25 @@ Skill chạy được trên **máy không tải được file từ ngoài** (Win
 
 ### Dùng chung trên máy khác (cùng account Claude)
 
-Skill được đóng thành plugin ở `F:\Vietlink\skills\plugins\playwright-runtest-evidences\` và lưu lên account
+Skill được đóng thành plugin ở `F:\Vietlink\agent\Agent-AI-test\plugins-build\playwright-runtest-evidences\` và lưu lên account
 claude.ai. Máy khác đăng nhập cùng account Claude Code sẽ nhận plugin này. Lệnh gọi có dạng
 `/playwright-runtest-evidences:playwright-runtest-evidences`.
 
 ### Dành cho người bảo trì skill (máy có internet)
 
+Bản gốc duy nhất: repo **Agent-AI-test**, folder `windows/skills/playwright-runtest-evidences`
+(máy Windows chính: `F:\Vietlink\agent\Agent-AI-test\`). Không sửa bản trong `macos/` — nó được chép từ bản Windows.
+
 ```bash
-cd F:/Vietlink/skills/skills/playwright-runtest-evidences
+cd F:/Vietlink/agent/Agent-AI-test/windows/skills/playwright-runtest-evidences
 npm install                       # chỉ cần khi muốn cập nhật thư viện
 node scripts/build-vendor.js      # chép thư viện vào lib/vendor/
-node scripts/build-plugin.js      # tạo lại bản plugin ở F:\Vietlink\skills\plugins\
+cd F:/Vietlink/agent/Agent-AI-test
+node tools/sync-editions.mjs      # chép sang macos/ (và kiểm tra 2 bản khớp nhau)
+node windows/skills/playwright-runtest-evidences/scripts/build-plugin.js   # plugin → plugins-build/
 ```
 
-Sau khi sửa skill, chạy `build-plugin.js` rồi lưu lại plugin lên account để máy khác nhận bản mới.
+Sau đó commit + push repo, rồi lưu lại plugin lên account để máy khác nhận bản mới.
 
 ## 2. Cách gọi skill
 
@@ -230,14 +235,14 @@ Nếu cần đổi status sau khi tự xem evidence (ví dụ step "not verified
 2. Chạy lại để cập nhật tất cả report:
 
 ```bash
-node F:/Vietlink/skills/skills/playwright-runtest-evidences/scripts/regenerate-report.js "<đường dẫn result_runtest_ddmm_hhmm>"
+node F:/Vietlink/agent/Agent-AI-test/windows/skills/playwright-runtest-evidences/scripts/regenerate-report.js "<đường dẫn result_runtest_ddmm_hhmm>"
 ```
 
 ## 10. Lệnh tiện ích
 
 ```bash
 # Xem testcase được đọc ra như thế nào (kiểm tra file trước khi chạy)
-node F:/Vietlink/skills/skills/playwright-runtest-evidences/scripts/parse-testcases.js "<file testcase>"
+node F:/Vietlink/agent/Agent-AI-test/windows/skills/playwright-runtest-evidences/scripts/parse-testcases.js "<file testcase>"
 ```
 
 Mẫu script chạy test cho AI: `templates/run-template.js`.

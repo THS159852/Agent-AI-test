@@ -1,14 +1,14 @@
 // Maintainer script: builds the Claude Code plugin "agent-ai-test-macos" (QA router + 2 MCP servers)
 // from this macos/ edition. Skills are NOT included: they are already separate plugins on the account.
 //
-//   node plugin/build-plugin.mjs [outDir]     (default: ../../../../skills/plugins/agent-ai-test-macos)
+//   node plugin/build-plugin.mjs [outDir]     (default: <Agent-AI-test>/plugins-build/agent-ai-test-macos)
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const edition = path.resolve(here, "..");
-const out = path.resolve(process.argv[2] || path.join(edition, "..", "..", "..", "skills", "plugins", "agent-ai-test-macos"));
+const out = path.resolve(process.argv[2] || path.join(edition, "..", "plugins-build", "agent-ai-test-macos"));
 const mcpSrc = path.join(edition, "agents", "mcps", "mcp-playwright-browser-check");
 
 rmSync(out, { recursive: true, force: true });

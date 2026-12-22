@@ -30,6 +30,10 @@ copy_skills() {
   local dst="$1" d name
   for d in "$ROOT"/skills/*/; do
     name="$(basename "$d")"
+    # Destination is a link to this very skill -> already up to date.
+    if [ -d "$dst/$name" ] && [ "$(cd "$d" && pwd -P)" = "$(cd "$dst/$name" && pwd -P)" ]; then
+      echo "  = $name (link to this repo, skipped)"; continue
+    fi
     mkdir -p "$dst/$name"
     cp -R "$d". "$dst/$name/"
   done

@@ -31,6 +31,12 @@ function Copy-Rule([string]$src, [string]$dst) {
 function Copy-Skills([string]$dst) {
     Get-ChildItem $skillsSrc -Directory | ForEach-Object {
         $dest = Join-Path $dst $_.Name
+        # Destination is a link (junction/symlink) to this very skill -> it is already up to date.
+        $it = Get-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue
+        if ($it -and $it.LinkType) {
+            $t = "$(@($it.Target)[0])".TrimEnd('\')
+            if ($t -ieq $_.FullName.TrimEnd('\')) { Write-Host "  = $($_.Name) (link to this repo, skipped)"; return }
+        }
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
         Copy-Item -Path (Join-Path $_.FullName '*') -Destination $dest -Recurse -Force
     }

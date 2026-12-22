@@ -21,4 +21,18 @@ Each edition is self-contained:
 
 Full guides: [`windows/README.vi.md`](windows/README.vi.md) · [`macos/README.vi.md`](macos/README.vi.md) (Tiếng Việt) — [`windows/README.md`](windows/README.md) · [`macos/README.md`](macos/README.md) (English).
 
-> When you change a skill, the router, a doc or the MCP source, apply the same change in **both** editions.
+## Maintaining the pack
+
+Everything lives in this repo — including `playwright-runtest-evidences` — so there is one place to edit and one history.
+
+1. Edit in `windows/`. GUIDE files and the install scripts (`.ps1` / `.sh`) differ per OS on purpose: edit both editions.
+2. `node tools/sync-editions.mjs` — copies `skills/playwright-runtest-evidences` and the browser-check MCP to `macos/`,
+   then checks that SKILL.md files, the router, docs and `.mcp.json` match (`--check` only checks).
+3. Commit and push.
+4. For machines that get the pack as claude.ai plugins (output in `plugins-build/`, git-ignored):
+   - `node windows/skills/playwright-runtest-evidences/scripts/build-plugin.js`
+   - `node macos/plugin/build-plugin.mjs` (router + MCP servers)
+   - `node tools/build-skill-plugin.mjs <skill-name> --version x.y.z` (any other QA skill)
+
+The install scripts skip a destination that is a link (junction/symlink) back to this repo, so projects can link to
+`windows/skills/<skill>` and always use the current version.

@@ -10,7 +10,7 @@ the testcase file. Supported checks: **UI**, **API**, **Database**, **AWS CLI**.
 not supported yet — mark such steps BLOCKED "not supported by the skill" or let the user verify them manually.)
 
 **Path resolution:** `$SKILL_DIR` = the folder containing this SKILL.md
-(e.g. `F:/Vietlink/skills/skills/playwright-runtest-evidences`). Use absolute paths everywhere.
+(e.g. `F:/Vietlink/agent/Agent-AI-test/windows/skills/playwright-runtest-evidences`). Use absolute paths everywhere.
 The user guide for humans is `$SKILL_DIR/guide.md`.
 
 ## Requirements — nothing to download
