@@ -57,7 +57,7 @@ windows/                      ← Windows edition — start Claude Code here
 | browser-url-check       | Explore and test URLs with Playwright MCP |
 | browser-document-generator | Convert browser runs into testcase-ready documents |
 | regression-advisor      | Regression strategy |
-| **playwright-runtest-evidences** | **Execute testcases (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) and collect evidence: UI, API (payload + response), DB (MySQL/PostgreSQL), AWS CLI, email, language; Backlog bug reports for FAIL cases** |
+| **playwright-runtest-evidences** | **Execute testcases (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) and collect evidence: UI, API (payload + response), DB (MySQL/PostgreSQL), AWS CLI, email, language; Backlog bug reports for NG cases** |
 | **playwright-mobile-evidences** | **Execute testcases on mobile / tablet: Android + iOS, portrait + landscape (uses the playwright-runtest-evidences library)** |
 
 ## Playwright test execution skills
