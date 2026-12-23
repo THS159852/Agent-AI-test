@@ -39,6 +39,18 @@ class VerificationError extends Error { constructor(m) { super(m); this.name = '
 const pad2 = (n) => String(n).padStart(2, '0');
 const nowIso = (at) => { const d = at ? new Date(at) : new Date(); const o = -d.getTimezoneOffset(); const s = o >= 0 ? '+' : '-';
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}${s}${pad2(Math.floor(Math.abs(o) / 60))}:${pad2(Math.abs(o) % 60)}`; };
+/** Move a file / folder into dest, merging folders; a name clash gets a suffix (nothing is overwritten or deleted). */
+function moveInto(src, dest) {
+  if (!fs.existsSync(dest)) { try { fs.renameSync(src, dest); return; } catch (_) { /* EPERM / EXDEV → copy below */ } }
+  if (fs.statSync(src).isDirectory()) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const e of fs.readdirSync(src)) moveInto(path.join(src, e), path.join(dest, e));
+    try { fs.rmdirSync(src); } catch (_) { /* keep */ }
+    return;
+  }
+  let d = dest; let i = 2; while (fs.existsSync(d)) d = dest.replace(/(\.[^.\\/]*)?$/, (m) => `_${i}${m}`), i++;
+  try { fs.renameSync(src, d); } catch (_) { fs.copyFileSync(src, d); fs.unlinkSync(src); }
+}
 const safeName = (s) => String(s).trim().replace(/[\\/:*?"<>|\s]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 60) || 'NO_ID';
 
 /** result_runtest_ddmm_hhmm next to the testcase file; never reuses an existing folder. */
@@ -66,7 +78,7 @@ function classifyError(err) {
 function scriptProblem(err) {
   if (!err || err.name === 'VerificationError' || err.name === 'BlockedError') return null;
   const m = String(err.message || err);
-  if (/^(TypeError|ReferenceError|SyntaxError|RangeError)$/.test(err.name) || /is not a function|is not defined|Cannot read propert|Unknown engine|not a valid selector|Unexpected token/i.test(m)) return 'script';
+  if (/^(TypeError|ReferenceError|SyntaxError|RangeError)$/.test(err.name) || /is not a function|is not defined|Cannot read propert|Switch the language first|Unknown engine|not a valid selector|Unexpected token/i.test(m)) return 'script';
   if (/strict mode violation|waiting for (locator|getBy|selector)|locator\.\w+: Timeout|Timeout \d+ms exceeded/i.test(m)) return 'locator';
   return null;
 }
@@ -409,6 +421,41 @@ class Run {
   }
 
   /**
+   * BLOCKED is for a testcase that could not be executed at all — never a replacement for an NG already seen.
+   * Rerun on request (redo) / retest of an NG case that now ends BLOCKED (record already exists, data used up, …)
+   * stays NG: on redo the NG evidence is put back and the blocked try goes to attempts/; on a retest (new folder) the
+   * case stays NG with the reason and a pointer to the earlier evidence.
+   */
+  _keepNgOverBlocked(c, r, redoOf, dir) {
+    if (r.status !== STATUS.BLOCKED || (r.scriptErrors || []).some((e) => e.kind === 'script')) return;
+    const prev = redoOf && this.opts.rerunReason === 'rerun' ? redoOf : this.rerunPrev ? this.rerunPrev.get(c.id) : null;
+    if (!prev || prev.status !== STATUS.FAIL) return;
+    const why = String(r.reason || (r.setupError && r.setupError.reason) || 'could not run').slice(0, 200);
+    const stamp = new Date(); const tag = `${pad2(stamp.getDate())}${pad2(stamp.getMonth() + 1)}_${pad2(stamp.getHours())}${pad2(stamp.getMinutes())}${pad2(stamp.getSeconds())}`;
+    if (prev === redoOf) {
+      const aside = this._redoAside && this._redoAside[c.id] && fs.existsSync(this._redoAside[c.id]) ? path.basename(this._redoAside[c.id]) : null;   // the evidence moved aside by THIS rerun
+      const blockedDir = path.join(dir, 'attempts', `rerun_blocked_${tag}`);
+      fs.mkdirSync(blockedDir, { recursive: true });
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (!['script', 'attempts'].includes(e.name)) moveInto(path.join(dir, e.name), path.join(blockedDir, e.name));
+      if (aside) { const a = path.join(dir, 'attempts', aside); for (const e of fs.readdirSync(a)) moveInto(path.join(a, e), path.join(dir, e)); try { fs.rmdirSync(a); } catch (_) { /* keep */ } }
+      const keep = { seq: r.seq, evidenceFolder: r.evidenceFolder, caseScript: r.caseScript, caseScriptPath: r.caseScriptPath };
+      for (const k of Object.keys(r)) delete r[k];
+      Object.assign(r, JSON.parse(JSON.stringify(prev)), keep);
+      r.keptFrom = 'previous run in this folder';
+      if (prev.bugReport && this.staleBugReports) this.staleBugReports = this.staleBugReports.filter((b) => b !== prev.bugReport);   // its bug report is still right
+      r.notes = [...(r.notes || []), `Run again on request ${tag}: BLOCKED (${why}) - the case could not be executed this time, so the earlier NG stays (evidence of the blocked try in attempts/rerun_blocked_${tag}/)`];
+    } else {
+      const ref = `${this.rerunFrom}/${prev.evidenceFolder || 'evidences'}`;
+      r.keptFrom = ref;
+      r.setupError = { status: STATUS.FAIL, reason: `Still NG (from ${this.rerunFrom}): ${String(prev.reason || '').slice(0, 200)} - retest could not run: ${why}` };
+      this._finalizeCase(r);
+      r.note = `NG kept - the retest was BLOCKED (${why}), so the NG of ${this.rerunFrom} stands. Evidence of the NG: ${ref}`;
+      r.notes.push(r.note);
+    }
+    console.log(`   ↩️  ${c.id}: rerun BLOCKED (${why.slice(0, 80)}) → stays NG`);
+  }
+
+  /**
    * Languages of a testcase: run.case(.., { languages }) > "Languages: JA, EN" in the testcase > createRun({ languages }).
    * Run variants = devices (or PC) × languages; one context / video / sub-folder each.
    */
@@ -487,10 +534,11 @@ class Run {
     fs.mkdirSync(dir, { recursive: true });
     if (redoOf) {
       // evidence of the broken script is not a test result: kept aside in attempts/before_script_fix/ (nothing deleted)
-      const stamp = new Date(); const hhmm = `${pad2(stamp.getHours())}${pad2(stamp.getMinutes())}`;
+      const stamp = new Date(); const hhmm = `${pad2(stamp.getHours())}${pad2(stamp.getMinutes())}${pad2(stamp.getSeconds())}`;
       const aside = path.join(dir, 'attempts', this.opts.rerunReason === 'rerun' ? `before_rerun_${pad2(stamp.getDate())}${pad2(stamp.getMonth() + 1)}_${hhmm}` : 'before_script_fix');
       fs.mkdirSync(aside, { recursive: true });
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (!['script', 'attempts'].includes(e.name)) fs.renameSync(path.join(dir, e.name), path.join(aside, e.name));
+      (this._redoAside = this._redoAside || {})[c.id] = aside;
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (!['script', 'attempts'].includes(e.name)) moveInto(path.join(dir, e.name), path.join(aside, e.name));
       if (redoOf.bugReport) (this.staleBugReports = this.staleBugReports || []).push(redoOf.bugReport);
       console.log(this.opts.rerunReason === 'rerun' ? `🔁 ${c.id}: run again on request in ${folder} (previous: ${lb(redoOf.status)})` : `🛠️  ${c.id}: script fixed → run again in ${folder}`);
     }
@@ -525,8 +573,9 @@ class Run {
     }
 
     this._finalizeCase(r);
+    this._keepNgOverBlocked(c, r, redoOf, dir);
     r.endedAt = nowIso(); r.durationMs = Date.now() - t0;
-    if (r.status === STATUS.FAIL && this.opts.bugReports !== false) {
+    if (r.status === STATUS.FAIL && this.opts.bugReports !== false && !r.keptFrom) {
       try {
         const b = writeBugReport(this, c, r, { ...(o.bug || {}), ...(r.bugInfo || {}) });
         if (b) { r.bugReport = path.relative(path.dirname(this.testcaseFile), b.txt).split(path.sep).join('/'); this.bugs.push({ id: c.id, ...b }); console.log(`   🐞 Bug report: ${r.bugReport}`); }
@@ -574,13 +623,16 @@ class Run {
     const rt = { timeout: 5, fail: 2, ...(typeof this.opts.retries === 'number' ? { timeout: this.opts.retries, fail: Math.min(2, this.opts.retries) } : this.opts.retries || {}), ...(o.retries || {}) };
     if (this.scriptCheck) { rt.timeout = 1; rt.fail = 1; }
     const keep = { seq: r.seq, evidenceFolder: r.evidenceFolder, startedAt: r.startedAt, notes: [...(r.notes || [])], retest: r.retest };
-    const history = []; let attempt = 0; let kind = null;
+    const history = []; let attempt = 0; let kind = null; let lastFail = null;
+    // attempts/attempt_N of an earlier run of this case (rerun on request) are kept: this run gets its own names
+    const t = new Date(); const runTag = (fs.existsSync(path.join(dir, 'attempts')) && fs.readdirSync(path.join(dir, 'attempts')).some((n) => /^attempt_\d/.test(n))) ? `_${pad2(t.getHours())}${pad2(t.getMinutes())}${pad2(t.getSeconds())}` : '';
+    const attemptDir = (n) => path.join(dir, 'attempts', `attempt_${n}${runTag}`);
     for (;;) {
       attempt++;
       if (attempt > 1) {
-        const old = path.join(dir, 'attempts', `attempt_${attempt - 1}`);
+        const old = attemptDir(attempt - 1);
         fs.mkdirSync(old, { recursive: true });
-        for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isFile() || e.name === 'diagnosis') fs.renameSync(path.join(dir, e.name), path.join(old, e.name));
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isFile() || e.name === 'diagnosis') moveInto(path.join(dir, e.name), path.join(old, e.name));
         for (const k of Object.keys(r)) delete r[k];
         Object.assign(r, this.baseResult(c, STATUS.NOT_RUN), keep, { notes: [...keep.notes] });
       }
@@ -588,6 +640,7 @@ class Run {
       await this._execute(c, r, fn, o, dir, folder, device);
       this._finalizeCase(r);
       kind = this._failureKind(r);
+      if (r.status === STATUS.FAIL && kind !== 'script') lastFail = { attempt, kind, r: JSON.parse(JSON.stringify(r)) };
       if (!kind || kind === 'script') break;
       const max = kind === 'timeout' ? rt.timeout : rt.fail;
       history.push({ attempt, status: r.status, kind, reason: r.reason });
@@ -595,6 +648,23 @@ class Run {
       console.log(`   🔁 ${kind === 'timeout' ? 'Timeout / element not reached' : 'Value differs'} → attempt ${attempt + 1}/${max} (normal pace, waits x${(1 + attempt * 0.5).toFixed(1)})`);
     }
     this._attempt = 1;
+    // BLOCKED = the case could not be executed. An attempt that ran and showed NG keeps the case NG: a retry that is
+    // then stopped (e.g. the record created by attempt 1 already exists, data used up) does not turn the NG into BLOCKED.
+    if (lastFail && r.status !== STATUS.FAIL && r.status !== STATUS.PASS && lastFail.attempt < attempt) {
+      const blockedReason = r.reason || (r.setupError && r.setupError.reason) || r.status;
+      const ng = attemptDir(lastFail.attempt);
+      const later = attemptDir(attempt);
+      fs.mkdirSync(later, { recursive: true });
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isFile() || e.name === 'diagnosis') moveInto(path.join(dir, e.name), path.join(later, e.name));
+      if (fs.existsSync(ng)) for (const e of fs.readdirSync(ng)) moveInto(path.join(ng, e), path.join(dir, e));
+      try { fs.rmdirSync(ng); } catch (_) { /* not empty */ }
+      for (const k of Object.keys(r)) delete r[k];
+      Object.assign(r, lastFail.r);
+      kind = lastFail.kind;
+      history.push({ attempt, status: STATUS.BLOCKED, kind: 'blocked', reason: blockedReason });
+      r.notes.push(`Attempt ${attempt} could not run (${String(blockedReason).slice(0, 160)}) - most likely the data / state left by attempt ${lastFail.attempt}; the NG of attempt ${lastFail.attempt} is the result (evidence of attempt ${attempt} in attempts/${path.basename(later)}/)`);
+      console.log(`   ↩️  Attempt ${attempt} BLOCKED by the state left by attempt ${lastFail.attempt} → keep the NG of attempt ${lastFail.attempt}`);
+    }
     r.attempts = attempt; r.failureKind = kind || null;
     if (attempt > 1) r.attemptHistory = history;
     if (kind === 'script') {
@@ -941,10 +1011,54 @@ class StepEvidence {
       if (this.tc.language) url = langLib.rewriteUrl(url, this.tc.run.opts.languageSwitch, this.tc.language);   // ?lang= / /ja/ prefix
       const res = await this.page.goto(url, { waitUntil: 'domcontentloaded', ...opts });
       if (this.tc.run.opts.waitForReady !== false) await waitPageReady(this.page, { maxMs: Math.round(15000 * (this.tc.timeoutScale || 1)) });   // whole DOM loaded before testing
+      if (this.tc.language && !this.tc.languageReady && !langLib.needsUiSwitch(this.tc.run.opts.languageSwitch)) await this._languageReady('set before the page opened, before any action');
       return res;
     } catch (e) {
       throw new BlockedError(`Cannot open ${url}: ${shortError(e)}`);
     }
+  }
+
+  /**
+   * Multi-language run with languageSwitch 'ui': the language is switched FIRST, before any other action / check
+   * (only ev.goto may come before it, to open the page that has the language menu). Anything else first = script
+   * error "Switch the language first" (caught by the script check, the script is fixed, never reported as a bug).
+   */
+  _langGuard(action) {
+    const tc = this.tc;
+    if (!tc.language || tc.languageReady || tc._switchingLanguage || !langLib.needsUiSwitch(tc.run.opts.languageSwitch)) return;
+    throw new Error(`Switch the language first: this run is ${tc.language.label} - call ev.switchLanguage(async () => { ...open the language menu, pick ${tc.language.label}... }) right after ev.goto, before ${action}`);
+  }
+
+  /**
+   * Switch the app to the language of this run (tc.lang) through its own UI, then check it really changed:
+   *   await ev.goto('/'); await ev.switchLanguage(async () => { await page.click('#lang'); await page.getByText(tc.t({ ja: '日本語', en: 'English' })).click(); });
+   * Checked by <html lang> (or { expectText: locator/text }); not switched → BLOCKED (the case cannot run in this language).
+   */
+  async switchLanguage(fn, { verify, label } = {}) {
+    const tc = this.tc;
+    if (!tc.language) return;
+    tc._switchingLanguage = true;
+    try { if (typeof fn === 'function') await fn(this); } finally { tc._switchingLanguage = false; }
+    if (this.tc.run.opts.waitForReady !== false) await waitPageReady(this.page, { maxMs: Math.round(15000 * (tc.timeoutScale || 1)) });
+    await this._languageReady(label || 'switched in the app first, before any other action', verify);
+  }
+
+  async _languageReady(how, verify) {
+    const tc = this.tc; const L = tc.language;
+    const htmlLang = String(await this.page.evaluate(() => document.documentElement.getAttribute('lang') || '').catch(() => '')).toLowerCase();
+    let ok = true; let detail = `<html lang="${htmlLang || '-'}">`;
+    if (verify && verify.locator) { ok = await verify.locator.first().isVisible().catch(() => false); detail = verify.description || 'language marker shown'; }
+    else if (verify && verify.text) { ok = await this.page.getByText(verify.text).first().isVisible().catch(() => false); detail = `"${verify.text}" shown`; }
+    else if (htmlLang) ok = htmlLang.slice(0, 2) === L.code;
+    tc.languageReady = true;
+    const desc = `Language ${L.label} ${how} (${detail})`;
+    if (!ok) {
+      if (langLib.needsUiSwitch(tc.run.opts.languageSwitch) || verify) throw new BlockedError(`Language not switched to ${L.label} (${detail}) - the case cannot run in ${L.label}`);
+      tc.result.notes.push(`${desc} - the page still says another language; check the languageSwitch option`);
+      return;
+    }
+    await this.screenshot(`Language ${L.label}`).catch(() => {});
+    if (this.s && this.s.checks) this.s.checks.push({ description: desc, ok: true, actual: detail });
   }
 
   /** Wait until the page is fully loaded and stable (called automatically after goto and click). */
@@ -952,6 +1066,7 @@ class StepEvidence {
 
   /** Highlight (orange) → optional screenshot → click. Highlight is visible in the video. */
   async click(locator, { screenshot = false, label = 'click', clickOptions = {} } = {}) {
+    this._langGuard('ev.click');
     const h = await hl.drawHighlight(locator, { color: hl.COLORS.click, label });
     await this.page.waitForTimeout(this.tc.highlightMs);
     if (screenshot) {
@@ -968,6 +1083,7 @@ class StepEvidence {
 
   /** Highlight (blue) → fill. */
   async fill(locator, value, { label = 'input', mask = false } = {}) {
+    this._langGuard('ev.fill');
     if (!mask) mask = await locator.first().evaluate((e) => (e.type || '').toLowerCase() === 'password').catch(() => false);
     const h = await hl.drawHighlight(locator, { color: hl.COLORS.input, label });
     await locator.first().fill(String(value));
@@ -1030,6 +1146,7 @@ class StepEvidence {
    * existing data: use fill(). Returns the value actually typed.
    */
   async fillData(locator, value, { label = 'input', suffix } = {}) {
+    this._langGuard('ev.fillData');
     const sfx = suffix !== undefined ? suffix : (this.tc.run.opts.testDataSuffix !== undefined ? this.tc.run.opts.testDataSuffix : DEFAULT_SUFFIX);
     const info = await locator.first().evaluate((e) => ({
       tag: e.tagName.toLowerCase(), type: (e.getAttribute('type') || (e.tagName === 'TEXTAREA' ? 'textarea' : 'text')).toLowerCase(),
@@ -1051,6 +1168,7 @@ class StepEvidence {
    * Returns the number of characters in the field after typing.
    */
   async fillLength(locator, length, { label = 'input', sentences, screenshot = true } = {}) {
+    this._langGuard('ev.fillLength');
     const text = lengthText(length, { sentences });
     await this.fill(locator, text, { label: `${label}: ${length} chars` });
     const kept = await locator.first().evaluate((e) => ('value' in e ? e.value : e.textContent || '').length).catch(() => -1);
@@ -1064,6 +1182,7 @@ class StepEvidence {
    * No marker, never a random option. Custom dropdowns: click them and the option text with click().
    */
   async selectData(locator, option, { label = 'select' } = {}) {
+    this._langGuard('ev.selectData');
     const h = await hl.drawHighlight(locator, { color: hl.COLORS.input, label });
     let chosen;
     try { chosen = await locator.first().selectOption({ label: String(option) }); } catch (_) {
@@ -1085,6 +1204,7 @@ class StepEvidence {
    * open the widget and click the day with click(), then verify the shown value.
    */
   async pickDate(locator, date, { label = 'date', format = 'YYYY/MM/DD' } = {}) {
+    this._langGuard('ev.pickDate');
     const d = date instanceof Date ? date : new Date(String(date).replace(/\//g, '-') + (String(date).length <= 10 ? 'T00:00:00' : ''));
     if (Number.isNaN(d.getTime())) throw new BlockedError(`pickDate: not a date: ${date}`);
     const p = (n) => String(n).padStart(2, '0');
@@ -1105,6 +1225,7 @@ class StepEvidence {
    * Returns [{ label, name }] — fill every one of them with valid data so the form is complete.
    */
   async emptyRequiredFields(scope) {
+    this._langGuard('ev.emptyRequiredFields');
     const root = scope ? scope.first() : this.page.locator('body');
     return root.evaluate((rootEl) => {
       const out = []; const seenRadio = new Set();
@@ -1127,6 +1248,7 @@ class StepEvidence {
    * Nothing is clicked here — click the buttons the testcase names with click() and verify their result.
    */
   async checkButtons(scope, { expect = {}, label = 'buttons' } = {}) {
+    this._langGuard('ev.checkButtons');
     const root = scope ? scope.first() : this.page.locator('body');
     const sel = 'button, input[type=button], input[type=submit], input[type=reset], [role=button]';
     const list = await root.evaluate((rootEl, q) => Array.from(rootEl.querySelectorAll(q))
@@ -1196,6 +1318,7 @@ class StepEvidence {
    *   await ev.verify('Total equals 3', async () => (await rows.count()) === 3);
    */
   async verify(description, fn, { screenshot = false, highlight, shape = 'rect' } = {}) {
+    this._langGuard('ev.verify');
     let ok = false; let actual = ''; let detail = '';
     try {
       const v = typeof fn === 'function' ? await fn() : fn;
@@ -1208,6 +1331,7 @@ class StepEvidence {
   }
 
   async expectVisible(locator, description, { timeout = 10000, screenshot = true, shape = 'rect' } = {}) {
+    this._langGuard('ev.expectVisible');
     timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     let ok = true; let detail = '';
     try { await locator.first().waitFor({ state: 'visible', timeout }); } catch (e) { ok = false; detail = 'element not visible'; }
@@ -1216,6 +1340,7 @@ class StepEvidence {
   }
 
   async expectHidden(locator, description, { timeout = 10000, screenshot = true } = {}) {
+    this._langGuard('ev.expectHidden');
     timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     let ok = true;
     try { await locator.first().waitFor({ state: 'hidden', timeout }); } catch (_) { ok = false; }
@@ -1225,6 +1350,7 @@ class StepEvidence {
 
   /** text: string (contains) or RegExp. */
   async expectText(locator, text, description, { timeout = 10000, screenshot = true, exact = false } = {}) {
+    this._langGuard('ev.expectText');
     timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     const deadline = Date.now() + timeout; let actual = ''; let ok = false;
     while (Date.now() < deadline) {
@@ -1245,6 +1371,7 @@ class StepEvidence {
    * Failed: the actual text of every toast that appeared is recorded (wrong text ≠ no toast).
    */
   async expectToast(action, text, { locator, exact = false, timeout = 10000, description } = {}) {
+    this._langGuard('ev.expectToast');
     timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));
     const loc = locator || this.page.locator('[role="alert"], [role="status"], [aria-live="assertive"], [aria-live="polite"], .toast, .Toastify__toast, .ant-message-notice, .ant-notification-notice, .el-message, .el-notification, .v-snack, .MuiSnackbar-root, .MuiAlert-root, .swal2-popup, .notyf__toast, [class*="toast" i], [class*="snackbar" i], [class*="flash" i]');
     const match = (t) => (text instanceof RegExp ? text.test(t) : exact ? t === String(text) : t.includes(String(text)));
@@ -1267,6 +1394,7 @@ class StepEvidence {
   }
 
   async expectUrl(pattern, description, { timeout = 10000, screenshot = true } = {}) {
+    this._langGuard('ev.expectUrl');
     timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     let ok = true;
     try { await this.page.waitForURL(pattern, { timeout }); } catch (_) { ok = false; }
@@ -1276,6 +1404,7 @@ class StepEvidence {
 
   /** Image is visible AND actually loaded (naturalWidth > 0). Highlighted with a green outline/circle. */
   async expectImageLoaded(locator, description, { timeout = 10000, shape = 'rect' } = {}) {
+    this._langGuard('ev.expectImageLoaded');
     timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     let ok = false; let actual = '';
     try {
@@ -1295,6 +1424,7 @@ class StepEvidence {
   }
 
   async expectCount(locator, n, description, { timeout = 10000, screenshot = true } = {}) {
+    this._langGuard('ev.expectCount');
     timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     const deadline = Date.now() + timeout; let c = -1;
     while (Date.now() < deadline) { c = await locator.count(); if (c === n) break; await this.page.waitForTimeout(250); }
@@ -1389,6 +1519,7 @@ class StepEvidence {
    * match: URL substring, glob ("** /api/orders*"), RegExp or (request) => boolean.
    */
   async captureApi(match, action, { method, expect = [], label, timeout = 20000, overlayMs } = {}) {
+    this._langGuard('ev.captureApi');
     timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     let call;
     try { call = await backend.api.captureApi(this.page, match, action, { method, timeout }); } catch (e) {

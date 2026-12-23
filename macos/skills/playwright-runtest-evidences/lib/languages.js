@@ -80,4 +80,7 @@ function rewriteUrl(url, sw, lang) {
   return u;
 }
 
-module.exports = { LOCALES, parse, fromCase, variants, applySwitch, rewriteUrl };
+/** languageSwitch 'ui' (or { ui: true }): the script switches the language itself, first thing in the case. */
+const needsUiSwitch = (sw) => switches(sw).some((s) => s === 'ui' || (s && s.ui));
+
+module.exports = { needsUiSwitch, LOCALES, parse, fromCase, variants, applySwitch, rewriteUrl };

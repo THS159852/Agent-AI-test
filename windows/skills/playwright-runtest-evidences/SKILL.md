@@ -217,6 +217,13 @@ Script rules:
   A step without a check is reported **BLOCKED – not verified**, never PASS. Do not mark PASS just because actions ran.
 - Preconditions/setup (login, data creation) go inside `run.case` before the steps; an error there = BLOCKED.
 - Use `ev.block('reason')` when the environment/data/account prevents continuing (→ BLOCKED, not FAIL).
+- **BLOCKED = the testcase could not be executed / was not reached** (no account, environment down, feature not
+  reachable, precondition missing). It is **never a replacement for NG**: a case that ran and showed NG stays NG.
+  The runner enforces it — an automatic retry that is then stopped by the state the first attempt left (record
+  already exists, data used up) keeps the NG of the earlier attempt; a rerun on request (6a) or a retest of an NG
+  case that ends BLOCKED keeps NG (evidence of the blocked try in `attempts/rerun_blocked_…`, reason in Notes).
+  Before rerunning a case that creates data, use new data (`ev.fillData` adds a unique suffix) or clean it up so the
+  rerun can really run.
 - Return a string from a step to set the "actual observed result" explicitly when helpful.
 - **API checks must cover what the expected result says, and at least**: `status`, `method`, `url` (or path), the
   relevant **payload** fields (`request.body.*`, `request.query.*`), the **response** body fields (`response.body.*`) and,
@@ -477,10 +484,17 @@ evidence sub-folder `ja/`, `en/` …; a NG in one language makes the case NG wit
    `{ path: '/{lang}' }` (`/ja/page`), `{ cookie: 'locale' }`, `{ localStorage: 'i18nextLng' }`, or `'ui'` (the script
    clicks the language menu itself using `tc.lang`). A testcase with its own `Languages:` line runs only those;
    `run.case(id, fn, { languages: ['ja'] })` overrides both.
-3. In the script, texts that differ per language: `tc.t({ ja: '保存しました', en: 'Saved successfully', vi: 'Đã lưu thành công' })`
+3. **Switch the language FIRST** — before any other action or check, so every screenshot / check of the run is in
+   that language. `'locale'` / `query` / `path` / `cookie` / `localStorage` are applied before the first page opens
+   (checked by `<html lang>`, shown as the first check). With `'ui'` the script does it right after the first
+   `ev.goto`: `await ev.switchLanguage(async () => { await page.locator('#lang').selectOption(tc.lang); })`
+   (checks `<html lang>` or `{ verify: { text } }`, takes a "Language EN" screenshot). Any other action first =
+   script error "Switch the language first" (fixed in the script check, never a bug); the switch does not work →
+   BLOCKED for that language (the case cannot run in it).
+4. In the script, texts that differ per language: `tc.t({ ja: '保存しました', en: 'Saved successfully', vi: 'Đã lưu thành công' })`
    (also `ev.t`); `tc.lang` = current language. Locators by role / test id rather than by translated text when possible.
-4. On every screen the testcase checks, add `await ev.checkI18n(scope)` (language of the run by default).
-5. Report: say which languages were run; the evidence report shows each language separately.
+5. On every screen the testcase checks, add `await ev.checkI18n(scope)` (language of the run by default).
+6. Report: say which languages were run; the evidence report shows each language separately.
 
 `ev.checkI18n` — run it `await ev.checkI18n(scope, { lang: 'ja', allow: ['VL Test', 'Vietlink'] })`:
 raw translation keys, placeholders not filled, untranslated text (English on a JA page, Japanese on an EN/VI page…),
@@ -721,7 +735,7 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 
 `run.case(id, async (tc) => …, { video, contextOptions, highlightMs, bug: { function, summary }, devices, orientations })` · `run.skip(id, reason)` · `run.block(id, reason)` · `run.finish()`
 
-`tc.page`, `tc.context`, `tc.dir`, `tc.device`, `tc.lang`, `tc.t({ ja, en, vi })` · `tc.step(no | { no, action, expected }, async (ev) => …)` · `tc.note(text)` · `tc.bug({ function, summary, platform })`
+`tc.page`, `tc.context`, `tc.dir`, `tc.device`, `tc.lang`, `tc.t({ ja, en, vi })`, `ev.switchLanguage(fn, { verify })` · `tc.step(no | { no, action, expected }, async (ev) => …)` · `tc.note(text)` · `tc.bug({ function, summary, platform })`
 
 `ev` (inside a step):
 

@@ -84,7 +84,10 @@ calls Backlog, or costs a lot (more than ~6 sub-agents).
 
 - **Multi-language product** (JA / EN / VI …): find every language first (spec, switcher, locale files —
   runtest `scripts/detect-languages.js`); test cases cover every language (testcase-generator "Languages") and the
-  run uses `createRun({ languages })` (runtest 5l). Never test only the default language.
+  run uses `createRun({ languages })` (runtest 5l). Never test only the default language. Each run switches the
+  language FIRST, before any other action.
+- **BLOCKED = could not be executed / not reached** — never a replacement for NG. A case that ran and was NG stays NG
+  when a retry / rerun is then blocked (e.g. the record the first try created already exists).
 
 1. **Matrix first**: a sub-agent with the `testcase-generator` skill builds scope + coverage matrix from the source
    (FE / BE rules picked by the layer). In parallel, a second sub-agent on a **different model** (`model` option,

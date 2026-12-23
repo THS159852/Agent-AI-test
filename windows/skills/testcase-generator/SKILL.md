@@ -117,6 +117,8 @@ Unknown → ask (Questions), never guess. A Japanese request from the user's pro
   language (browser language / first visit) and fallback for an unsupported language; content entered in one
   language shown correctly in the others (Japanese / Vietnamese characters, no mojibake); PDF / CSV / email exports
   in the selected language when the product has them.
+- **Language first**: in every case that runs per language, step 1 (or the Pre-condition) is "Switch the language to
+  <language>" — before any other step — so the whole case runs in that language.
 - Titles and all fields stay in **English** (the user's standard); only quoted UI texts are in the product language.
 - Delivery summary states the languages covered and which cases run per language.
 

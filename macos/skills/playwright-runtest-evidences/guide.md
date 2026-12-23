@@ -123,6 +123,12 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
   file testcase, dải `3-7`, hoặc ID). Dùng script đã lưu, chạy lần lượt trong cùng folder kết quả mới nhất, các case
   khác giữ nguyên kết quả, report được làm lại, evidence cũ chuyển vào `attempts/before_rerun_…`. Muốn folder mới thì
   thêm `--new`. Tự chạy: `node scripts/rerun-case.js <file testcase> 1,2,5`.
+- **Đổi ngôn ngữ trước tiên:** test tiếng Anh thì đổi sang tiếng Anh trước mọi thao tác rồi mới test, tiếng Nhật cũng
+  vậy. Đổi qua menu thì script gọi `ev.switchLanguage(...)` ngay sau khi mở trang; thao tác khác trước đó = lỗi script
+  (tự sửa). Không đổi được ngôn ngữ → BLOCKED cho ngôn ngữ đó.
+- **BLOCKED chỉ dùng cho case không chạy được / không đụng tới được** (không có tài khoản, môi trường lỗi…), không bao
+  giờ thay cho NG. Case đã chạy và NG thì giữ NG, kể cả khi lần chạy lại bị chặn (vd. bản ghi lần trước đã tạo) —
+  evidence lần bị chặn để trong `attempts/`, lý do ghi ở Notes.
 - **Đa ngôn ngữ:** web / app có nhiều ngôn ngữ thì mỗi testcase chạy cho từng ngôn ngữ (evidence tách folder `ja/`,
   `en/`, `vi/`; NG ở ngôn ngữ nào ghi rõ `[VI] …`). Ngôn ngữ lấy từ dòng `Languages: JA, EN, VI` trong testcase, spec,
   hoặc `scripts/detect-languages.js <url> --src <source>` (tự tìm menu ngôn ngữ, ?lang=, /ja/, file locale).
