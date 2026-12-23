@@ -118,10 +118,19 @@ class Run {
       console.log(`🔁 Retest of the NG testcases of ${prev.name}: ${[...this.rerunIds].join(', ') || '(none)'}`);
     }
     // node <script> --resume  (e.g. <result>/script/run_all.js --resume after a crash / closed window / no tokens left)
-    if (!opts.resume && process.argv.includes('--resume')) {
-      const m = path.resolve(process.argv[1] || '').match(/^(.*[\\/]result_runtest_[^\\/]+)[\\/]script[\\/]run_all\.js$/);
-      opts.resume = m ? m[1] : true;
+    // Saved scripts: <result>/script/run_all.js and <result>/evidences/case_XX/script/run_case.js know their result folder
+    const argv0 = process.argv; const argVal = (f) => { const i = argv0.indexOf(f); return i >= 0 && argv0[i + 1] && !argv0[i + 1].startsWith('--') ? argv0[i + 1] : undefined; };
+    const scriptResult = (path.resolve(argv0[1] || '').match(/^(.*[\\/]result_runtest_[^\\/]+)[\\/](?:script[\\/]run_all|evidences[\\/][^\\/]+[\\/]script[\\/]run_case)\.js$/) || [])[1];
+    if (!opts.resume && argv0.includes('--resume')) opts.resume = scriptResult || true;
+    // --redo [ID,ID]: run these testcases again IN the same result folder (the others keep their result; reports rebuilt)
+    if (argv0.includes('--redo')) {
+      const list = argVal('--redo');
+      opts.redo = list ? list.split(',').map((x) => x.trim()).filter(Boolean) : [...(opts.only || [])];
+      opts.resume = opts.resume || scriptResult || true; opts.rerunReason = 'rerun'; delete opts.only;
     }
+    // --only ID,ID: run only these testcases (new result folder)
+    if (argVal('--only')) opts.only = argVal('--only').split(',').map((x) => x.trim()).filter(Boolean);
+    if (argv0.includes('--headed')) opts.browser = { ...(opts.browser || {}), headless: false };
     // resume: continue an interrupted run in its own result folder
     if (opts.resume) {
       const prev = hist.resolveRunDir(parsed.file, opts.resume, { completeOnly: false });
@@ -478,13 +487,15 @@ class Run {
     fs.mkdirSync(dir, { recursive: true });
     if (redoOf) {
       // evidence of the broken script is not a test result: kept aside in attempts/before_script_fix/ (nothing deleted)
-      const aside = path.join(dir, 'attempts', 'before_script_fix');
+      const stamp = new Date(); const hhmm = `${pad2(stamp.getHours())}${pad2(stamp.getMinutes())}`;
+      const aside = path.join(dir, 'attempts', this.opts.rerunReason === 'rerun' ? `before_rerun_${pad2(stamp.getDate())}${pad2(stamp.getMonth() + 1)}_${hhmm}` : 'before_script_fix');
       fs.mkdirSync(aside, { recursive: true });
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (!['script', 'attempts'].includes(e.name)) fs.renameSync(path.join(dir, e.name), path.join(aside, e.name));
       if (redoOf.bugReport) (this.staleBugReports = this.staleBugReports || []).push(redoOf.bugReport);
-      console.log(`🛠️  ${c.id}: script fixed → run again in ${folder}`);
+      console.log(this.opts.rerunReason === 'rerun' ? `🔁 ${c.id}: run again on request in ${folder} (previous: ${lb(redoOf.status)})` : `🛠️  ${c.id}: script fixed → run again in ${folder}`);
     }
     const r = this.baseResult(c, STATUS.NOT_RUN);
+    if (redoOf && this.opts.rerunReason === 'rerun') r.notes.push(`Run again on request ${nowIso().slice(0, 16).replace('T', ' ')} (previous result: ${lb(redoOf.status)}; old evidence in attempts/)`);
     if (st.reason) r.notes.push(st.reason);
     if (this.rerunIds || st.retest) { r.retest = true; if (this.rerunIds) r.notes.push(`Retest of an NG testcase of ${this.rerunFrom}`); }
     r.seq = seq; r.evidenceFolder = `evidences/${folder}`; r.startedAt = nowIso();

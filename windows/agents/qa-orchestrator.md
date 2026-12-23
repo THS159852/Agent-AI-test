@@ -77,6 +77,9 @@ calls Backlog, or costs a lot (more than ~6 sub-agents).
   just agrees).
 - Never claim a sub-agent's result before it arrives; never invent its content.
 
+- **"Run case 5 again" / "chạy lại case 1, 2, 5, 6"**: numbers = order in the testcase file; run them with the saved
+  scripts via runtest `scripts/rerun-case.js` (section 6a) — no new script, no full rerun.
+
 ## 4. Test cases (the user's standard)
 
 - **Multi-language product** (JA / EN / VI …): find every language first (spec, switcher, locale files —

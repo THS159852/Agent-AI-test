@@ -544,6 +544,30 @@ Then — **fix script problems yourself, do not report them**:
    node "$SKILL_DIR/scripts/regenerate-report.js" "<result_runtest_ddmm_hhmm folder>"
    ```
 
+### 6a. Run chosen testcases again on request ("chạy lại case số 5", "run case 1, 2, 5, 6, 10, 20")
+
+The user names testcases by their **number in the testcase file** (1 = first testcase), a range or a Test Case ID —
+one or many at once. Use the saved scripts, do not write new ones:
+
+```bash
+node "$SKILL_DIR/scripts/rerun-case.js" <testcase file | result_runtest_… folder> 5
+node "$SKILL_DIR/scripts/rerun-case.js" <testcase file> 1,2,5,6,10,20          # several, one run
+node "$SKILL_DIR/scripts/rerun-case.js" <testcase file> 3-7,TC_012 --new --speed 1.25
+```
+
+- Default: the cases run again **in the latest result folder** (`run_all.js --redo`); the other cases keep their
+  result, all reports / Excel are rebuilt, the old evidence of each rerun case is moved to
+  `attempts/before_rerun_<ddmm_hhmm>/` (nothing deleted) and the case gets a note "Run again on request".
+- `--new`: a new result folder with only these cases (`run_all.js --only`). `--list`: show which testcases the
+  numbers mean, run nothing — use it first when the user's number could be ambiguous and confirm.
+- `--headed` / `--speed` are passed on. The cases run one after the other (one browser, one video each), so test data
+  of one case never collides with another.
+- No `run_all.js` → each case's `evidences/case_XX/script/run_case.js --redo`. A case with no saved script → write its
+  script, then `createRun({ resume: '<result folder>', redo: ['<ID>'] })`.
+- The same flags work on the saved scripts themselves: `node <result>/script/run_all.js --redo 5,TC_010` uses IDs,
+  `--only TC_001,TC_002` (new folder), `node <result>/evidences/case_05_…/script/run_case.js --redo`.
+- Report back the before → after result of each rerun case.
+
 ### 6b. Retest and interrupted runs
 
 - **User asks to retest the failed testcases** → `createRun({ rerun: 'failed' })`: only the FAIL testcases of the latest

@@ -119,6 +119,10 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
   case nào chưa, ghi chú của AI, lệnh chạy tiếp) và bản copy script `script/run_all.js`. Mở session mới và gõ
   "chạy tiếp" — AI chỉ đọc RESUME.md (không đọc lại dữ liệu cũ) rồi chạy `node "<folder kết quả>/script/run_all.js" --resume`:
   case đã xong giữ nguyên, chỉ chạy case còn lại. Tự chạy tay cũng được bằng đúng lệnh đó.
+- **Chạy lại case theo yêu cầu:** nói "chạy lại case số 5" hoặc "chạy lại case 1, 2, 5, 6, 10, 20" (số thứ tự trong
+  file testcase, dải `3-7`, hoặc ID). Dùng script đã lưu, chạy lần lượt trong cùng folder kết quả mới nhất, các case
+  khác giữ nguyên kết quả, report được làm lại, evidence cũ chuyển vào `attempts/before_rerun_…`. Muốn folder mới thì
+  thêm `--new`. Tự chạy: `node scripts/rerun-case.js <file testcase> 1,2,5`.
 - **Đa ngôn ngữ:** web / app có nhiều ngôn ngữ thì mỗi testcase chạy cho từng ngôn ngữ (evidence tách folder `ja/`,
   `en/`, `vi/`; NG ở ngôn ngữ nào ghi rõ `[VI] …`). Ngôn ngữ lấy từ dòng `Languages: JA, EN, VI` trong testcase, spec,
   hoặc `scripts/detect-languages.js <url> --src <source>` (tự tìm menu ngôn ngữ, ?lang=, /ja/, file locale).
