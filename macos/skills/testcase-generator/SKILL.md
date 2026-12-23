@@ -1,22 +1,53 @@
 ---
 name: testcase-generator
-description: Generates structured QA test cases in English with Verify-prefixed titles from requirements, user stories, acceptance criteria, API specs, and UI documents. Use when the user or tester agent needs test cases, scenarios, or validation coverage.
+description: Generates structured QA test cases in English with Verify-prefixed titles from requirements, user stories, acceptance criteria, API specs, and UI documents, driven by a coverage matrix and the test design techniques that fit the ticket, and cross-checked by several AI models for scope and coverage before export. Follows the user's FE / BE ticket rules (happycase → edgecase → negativecase, one type per round) and exports into the company Excel testcase template (or a template the user uploads). Use when the user or tester agent needs test cases, scenarios, or validation coverage.
 ---
 
 # Test Case Generator
 
-Generate complete, traceable, executable test cases from requirements. Follow `docs/QA_GLOBAL_RULES.md`.
+Generate complete, traceable, executable test cases from requirements. Follow `docs/QA_GLOBAL_RULES.md` and the
+company AI policy ([references/ai-policy.md](references/ai-policy.md)): no confidential / personal / production data
+unless masked, minimum information, output is a draft the user reviews, Backlog read-only, no real keys or tokens.
+
+## FE / BE tickets and the Excel template (the user's standard)
+
+For a ticket of a project (Backlog ticket, FE screen or BE API / batch), this is the default way of working:
+
+1. **Decide the layer** from the ticket: screens / UI / GA / mobile web → **FE**; API endpoints / batch / DB → **BE**
+   (a ticket with both → split into an FE pack and a BE pack, or ask). Read the rules of that layer first:
+   [references/fe-rules.md](references/fe-rules.md) · [references/be-rules.md](references/be-rules.md). They win over
+   the generic parts below where they differ (columns, Note, IDs, Preconditions, Expected blocks).
+2. **Ask for missing inputs** (ticket, ID prefix, システム value, sources, Q&A file, environment, output folder) —
+   [references/prompt-template.vi.md](references/prompt-template.vi.md) is the user's prompt with every placeholder.
+3. **One case type per round:** happycase → edgecase → negativecase. Each round = Steps 1–6 below (matrix,
+   techniques, cross-check by other models) + review with `testcase-reviewer` → fix Critical / Major → export →
+   report → **STOP** until the user says OK. Negativecase: one case per error ID of the fail response file, 100%.
+4. **Export into the template:** default [templates/template_testcase.xlsx](templates/template_testcase.xlsx); when the
+   user uploads another template, use it (`--template`) and follow its layout. Layout, columns and the export
+   command: [references/template-format.md](references/template-format.md)
+   (`scripts/export-testcases.js`, output `<type>case_<N>.xlsx`; `full_testcase_<N>.xlsx` only when the user asks).
+5. In this mode the case fields are the template columns (Screen, Test viewpoint, Detail, Preconditions, Case1, Step,
+   Data test, Expected, Note) instead of the standard table of Step 4; Requirement Ref and Technique go in the report's
+   coverage matrix, not in the Note (the FE rules forbid source refs in Note).
 
 ## Workflow
 
 ```
 Progress:
-- [ ] Step 1: Parse requirements and AC
-- [ ] Step 2: Build test condition matrix (per AC)
-- [ ] Step 3: Apply coverage + test design techniques
-- [ ] Step 4: Write test cases (Verify titles, English)
+- [ ] Step 1: Parse requirements and AC — write the scope (in / out)
+- [ ] Step 2: Build the coverage matrix (every AC / rule / field / endpoint / state / role)
+- [ ] Step 2b: Cross-check 1 — scope + matrix checked by another AI model (independent extraction)
+- [ ] Step 3: Choose the test design techniques that fit this ticket (per matrix row)
+- [ ] Step 4: Write test cases (Verify titles, English, Technique column)
 - [ ] Step 5: Run quality checklist
-- [ ] Step 6: Coverage summary + gaps
+- [ ] Step 5b: Cross-check 2 — the test cases reviewed by 2+ other AI models, reconcile, fix
+- [ ] Step 6: Coverage summary, matrix, cross-check log, gaps — then export (FE / BE ticket: review with testcase-reviewer,
+      export into the Excel template, report and STOP until the user's OK — see above)
+
+Never export test cases that skipped Step 2b and Step 5b (unless only one model is available — then say so, Step 5b).
+**Running as a subagent** (e.g. inside qc-agent) that cannot start subagents: do Steps 1–5 and 6, mark the output
+`CROSS-CHECK PENDING` with the source paths, scope and matrix, and hand back — the main session then runs Steps 2b and
+5b with other models before anything is exported.
 ```
 
 ### Step 1: Parse requirements
@@ -36,7 +67,22 @@ Extract and list before writing any test case:
 
 If AC are missing, derive **test conditions** from descriptions, mark as `[Derived]`, and add Questions.
 
-### Step 2: Test condition matrix
+Write the **scope** before anything else — it is what every cross-check is measured against:
+
+| In scope (with source ref) | Out of scope (with reason / source) | Unclear → Questions |
+|---|---|---|
+
+### Step 2: Coverage matrix (the center of the work)
+
+The coverage matrix drives everything: every test case comes from a matrix row, and every in-scope row ends with at
+least one test case or an explicit gap reason. Rows = every **AC, business rule, field validation, API endpoint +
+status code, state transition, role × action, screen element / message** of the ticket. Columns:
+
+| Row (source ref) | Item | Conditions (positive / negative / boundary / role / error) | Technique | Test case IDs | Status |
+|---|---|---|---|---|---|
+| AC-1 | Login with email + password | valid; wrong password; locked account | EP, decision table | LOGIN-TC-001..004 | Covered |
+| BR-2 | Password 8–64 chars | 7, 8, 64, 65, empty | BVA | LOGIN-TC-005..009 | Covered |
+| UI-3 | [Forgot password] link | navigates to /reset | checklist | — | Gap: out of scope (ticket #12) |
 
 For **each AC**, list conditions before writing cases:
 
@@ -49,17 +95,38 @@ For **each AC**, list conditions before writing cases:
 
 One test case = **one main verification**. Split combined scenarios.
 
-### Step 3: Test design techniques
+### Step 2b: Cross-check 1 — scope and matrix (another model)
 
-Apply what fits the requirement:
+Before writing test cases, start **one subagent on a different model** from yours (Claude Code: Agent tool with
+`model`: e.g. you are Opus → `sonnet`; you are Sonnet → `opus`). Give it **only the source** (ticket, spec, screens,
+API docs — paths or text) and ask it to extract, independently, the in / out of scope list and the matrix rows with
+conditions. Do **not** give it your scope or matrix (an anchored reviewer just agrees).
+Compare its result with yours: every row or scope item only one side has → check the source; keep it if the source
+supports it (quote), drop it if not, add it to Questions if the source is unclear. Record each difference and the
+decision in the cross-check log (Step 6).
 
-| Technique | When to use |
-|-----------|-------------|
-| **Equivalence partitioning** | Input fields with valid/invalid classes |
-| **Boundary value analysis** | Min, max, min−1, max+1, empty, null, whitespace |
-| **Decision table** | Multiple conditions → different outcomes (e.g. discount rules) |
-| **State transition** | Status flows: Draft → Submitted → Approved → Rejected |
-| **Pairwise** | Many optional parameters — reduce combinations, note in summary |
+### Step 3: Test design techniques — choose by context
+
+Pick techniques **per matrix row** from what the ticket actually contains — not the same list for every ticket. Record
+the technique in the matrix and in the test case's **Technique** column, and list in the summary which techniques were
+applied and which were not (with why).
+
+| Signal in the ticket | Technique |
+|---|---|
+| Input with valid / invalid classes (type, format, enum) | **Equivalence partitioning** |
+| Numeric / length / date / count limits that the source **defines** | **Boundary value analysis** (min−1, min, max, max+1; empty, null, whitespace). No defined limit → Question, never invent one |
+| Several conditions decide the outcome (discount, approval, eligibility) | **Decision table** / **cause–effect** |
+| Status / workflow (Draft → Submitted → Approved / Rejected) | **State transition** (valid + invalid transitions) |
+| Several independent parameters / options / environments | **Pairwise** / combinatorial (say how many combinations were reduced) |
+| Many input dimensions with sub-classes (search filters, forms) | **Classification tree** |
+| End-to-end user flows, main + alternative flows | **Use case / scenario** testing |
+| Data created / read / updated / deleted across screens or APIs | **CRUD matrix** |
+| Roles with different rights | **Permission matrix** (role × action) |
+| Known risky spots: double submit, back button, session timeout, special / Japanese characters, concurrent edit, big file | **Error guessing** |
+| UI conventions, messages, labels, layout items on the screen | **Checklist-based** |
+
+A technique that does not fit the context is not applied (e.g. no BVA when the spec gives no limits, no state
+transition when there is no status). Priority follows risk: P0 for main flows, security, data loss.
 
 **Coverage types** (skip if N/A, note in summary):
 
@@ -97,8 +164,8 @@ Use project convention if user specifies one.
 
 #### Standard output table
 
-| ID | Module | Requirement Ref | Title | Preconditions | Test Data | Steps | Expected Result | Priority | Test Type | Auto Candidate |
-|----|--------|-----------------|-------|---------------|-----------|-------|-----------------|----------|-----------|----------------|
+| ID | Module | Requirement Ref | Title | Preconditions | Test Data | Steps | Expected Result | Priority | Test Type | Technique | Auto Candidate |
+|----|--------|-----------------|-------|---------------|-----------|-------|-----------------|----------|-----------|-----------|----------------|
 
 | Column | Rule |
 |--------|------|
@@ -107,6 +174,7 @@ Use project convention if user specifies one.
 | **Test Data** | Concrete values (not "valid email" — use `user@test.com`) |
 | **Steps** | Numbered; one action per step |
 | **Expected Result** | **English only.** Observable: exact message, URL, status code, DB/UI state |
+| **Technique** | Design technique the case comes from (EP, BVA, Decision table, State transition, Pairwise, Use case, CRUD, Permission, Error guessing, Checklist) |
 | **Auto Candidate** | Yes / No — Yes for stable P0/P1 repeatable cases |
 
 #### Steps format
@@ -158,6 +226,27 @@ Every deliverable must pass:
 - [ ] P0 covers all critical happy paths and security/permission blockers
 - [ ] Negative and boundary covered for each validated field / rule
 - [ ] Assumptions / Questions / Risks section included when anything is unclear
+- [ ] Every in-scope matrix row has a test case or a gap reason; no test case without a matrix row
+- [ ] Every case has a Technique that fits its row; no technique applied without support in the source
+- [ ] No test case for an out-of-scope item
+
+### Step 5b: Cross-check 2 — test cases reviewed by other models
+
+Start **at least 2 subagents in parallel, on 2 different models** (at least one different from yours; e.g. you are
+Opus → `sonnet` + `haiku`, or `opus` + `sonnet` when you are another model). Give each the **source**, the **scope**,
+the **coverage matrix** and the **test cases** — not your reasoning — and ask for findings only, as a list:
+
+`{ type: out_of_scope | missing_condition | matrix_gap | wrong_expected | wrong_technique | duplicate | unclear | invented_rule, testcase, row, evidence: "<quote from the source>", suggestion }`
+
+Reconcile (you decide, the source is the judge):
+- Found by 2+ models → apply, unless the source contradicts it (write why).
+- Found by one model → apply only after you find it in the source (quote); otherwise reject with the reason.
+- Models disagree and the source does not settle it → do not guess: add to Questions.
+- Never add a business rule that is not in the source, whatever a model says.
+Fix the test cases and matrix, then send **only the changed cases** for one more round (max 2 rounds).
+If only one model can be used (no subagents / no other model available), still do Steps 2b and 5b as separate
+passes with fresh instructions, and write **"Cross-check: single model only — <reason>"** in the summary. Never say
+the cases were cross-checked by several models when they were not.
 
 ### Step 6: Coverage summary
 
@@ -171,6 +260,16 @@ Every deliverable must pass:
 ## Coverage matrix
 | AC / Rule | Positive | Negative | Boundary | Role | Covered |
 | AC-1 | ✓ | ✓ | ✓ | — | Yes |
+
+## Techniques applied
+| Technique | Applied to (matrix rows) | Why / why not |
+
+## Cross-check log
+| Round | Model | Findings | Accepted | Rejected (reason) |
+| Scope (2b) | sonnet | 3 | 2 | 1 — not in the ticket |
+| Cases (5b) | opus / haiku | 7 / 4 | 6 | 5 — see below |
+
+Each accepted / rejected finding with its source quote. Models used and whether any check was single-model.
 
 ## Gaps & N/A
 - <what was not tested and why>
@@ -189,6 +288,9 @@ Every deliverable must pass:
 | Invented max length "50 chars" | Ask in Questions or mark Assumption |
 | Duplicate login happy path ×3 | One P0 + role variants if needed |
 | Steps: "Perform login" | Numbered atomic actions with data |
+| Same techniques for every ticket | Choose per matrix row from the ticket's context |
+| Exporting straight after one model wrote the cases | Cross-check scope (2b) and cases (5b) with other models first |
+| Accepting a reviewer's finding without a source quote | Verify in the source; unclear → Questions |
 
 ## Examples
 
@@ -204,3 +306,6 @@ See [examples.md](examples.md) for full login, form validation, and API samples.
 ## Additional resources
 
 - [GUIDE.md](GUIDE.md) · [GUIDE.vi.md](GUIDE.vi.md) · [examples.md](examples.md)
+- FE / BE rules: [references/fe-rules.md](references/fe-rules.md) · [references/be-rules.md](references/be-rules.md)
+- Excel template: [templates/template_testcase.xlsx](templates/template_testcase.xlsx) · [references/template-format.md](references/template-format.md) · `scripts/export-testcases.js`
+- Prompt with placeholders: [references/prompt-template.vi.md](references/prompt-template.vi.md) · company AI policy: [references/ai-policy.md](references/ai-policy.md)

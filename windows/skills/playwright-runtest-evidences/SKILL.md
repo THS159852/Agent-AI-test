@@ -1,6 +1,6 @@
 ---
 name: playwright-runtest-evidences
-description: Execute QA testcases from a testcase file or page (Excel .xlsx/.ods, CSV, Markdown/.txt, JSON, Word .docx, HTML, or Backlog Documents/Wiki — format auto-detected) with Playwright, after analysing them against requirements and source code. Checks UI, API (request payload + response, also requests captured from the UI), database (MySQL/PostgreSQL, read-only) and AWS CLI (assumed role, read-only), and collects per-testcase evidence (highlighted screenshots, rendered API/DB/AWS evidence images, one video per testcase, evidence-report.md), tracks OK/NG/BLOCKED/CNT/Q&A/Retest per testcase and per step, and writes a result_runtest_ddmm_hhmm folder next to the testcase file with report/ (HTML, Markdown, JSON, exported testcase results) and evidences/case_XX_TestCaseID/. Use when the user asks to run/execute testcases, run test with evidence, take evidences, chạy testcase, chạy test lấy evidence, テスト実行, エビデンス取得.
+description: Execute QA testcases from a testcase file or page (Excel .xlsx/.ods, CSV, Markdown/.txt, JSON, Word .docx, HTML, or Backlog Documents/Wiki — format auto-detected) with Playwright, after analysing them against requirements and source code. Checks UI, API (request payload + response, also requests captured from the UI), database (MySQL/PostgreSQL, read-only) and AWS CLI (assumed role, read-only), and collects per-testcase evidence (highlighted screenshots, rendered API/DB/AWS evidence images, one video per testcase, evidence-report.md), tracks OK/NG/BLOCKED/In progress/Q&A/CNT/Retest per testcase and per step, and writes a result_runtest_ddmm_hhmm folder next to the testcase file with report/ (HTML, Markdown, JSON, Excel test report, exported testcase results; final report of the ticket on request) and evidences/case_XX_TestCaseID/. Use when the user asks to run/execute testcases, run test with evidence, take evidences, chạy testcase, chạy test lấy evidence, テスト実行, エビデンス取得.
 ---
 
 # Playwright Run Test + Evidences
@@ -144,7 +144,7 @@ Rules:
   | Pass / OK / Done / Closed | not run → **OK** (already done) |
   | Other value | not run → **CNT** (note shows the value) |
 
-  **Notes column**: the reason of every BLOCKED / CNT / Q&A / Retest testcase is written — short but clear, in English —
+  **Notes column**: the reason of every BLOCKED / In progress / Q&A / CNT / Retest testcase is written — short but clear, in English —
   into the **Notes column of the testcase file itself** (Notes / Remark / Comment / 備考 / Ghi chú) in the exported copy
   (`report/testcase_results.*`, never the original); no second Notes column is added. An existing note is kept and the
   reason is added on a new line, e.g. `[CNT] No iOS 16 device available`. Only a file without a Notes column gets a
@@ -156,6 +156,7 @@ Rules:
   pass them in the next run, **with the reason after `:`** (→ Notes column):
   `createRun({ statusOverrides: { TC_001: 'Blocked: Login API is not deployed on DEV yet', TC_007: 'CNT: No iOS 16 device available',
   TC_008: 'Q&A: Asked PM whether the max length is 100 or 200', TC_009: 'Bug PRJ-12' } })` (overrides the file).
+  Also in the script: `run.issue({...})` (problem → Run issues sheet), `run.testcaseGap({...})` (missing / redundant testcase, 6c).
   In the script: `run.qa('TC_008', 'reason')`, `run.skip('TC_007', 'reason')` (CNT), `run.qa(id, reason)` · `run.skip(id, reason, { as: 'BLOCKED' })`. Markdown: a
   `**Status:** Blocked` / `**Bug:** PRJ-12` line in the testcase section works the same.
 - **Test scope** — ask if the user did not say:
@@ -457,9 +458,51 @@ Then:
   still FAIL) and `report/visual-diff.md` + `visual-diff/` (screenshots that changed — informational, look at them and
   report unexpected UI changes). `compare: false` / `visualDiff: false` turn them off.
 
+### 6c. Test report (Excel) per run and final report of the ticket
+
+- **Every run** writes `report/test_report.xlsx` (`createRun({ testReport: false })` turns it off):
+  - Summary sheet: run info, count and % per status (OK / NG / BLOCKED / In progress / Q&A / CNT / Retest), pass rate.
+  - Report sheet: No | Test Case ID | Title | Status | **Reason** | **Evidences** | Evidence folder | Bug report |
+    **Backlog bug ticket** | Executed at.
+    - Reason: why the testcase has this status — short, clear, English; **empty for OK**.
+    - Evidences: select box **Done / Not yet** — preset Done when the run saved evidence for the testcase; the user
+      can change it. Status is a select box too.
+    - Backlog bug ticket: left empty — the user types the ticket (e.g. PRJ-123) after logging the bug; it is carried
+      to the next runs' reports and to the final report.
+  - **Retest run** (`rerun` / `retest`): only the testcases that are **not OK** are listed (the retested ones with
+    their new result + the ones still BLOCKED / CNT / … from the previous run). OK testcases are not listed.
+  - A testcase not retested keeps the result of the run being retested (status, reason, evidence link, bug report).
+  - **One sheet per kind of finding** (besides Summary and Report):
+    - **Run issues** — every problem that came up during the run. Filled automatically (setup / environment errors,
+      BLOCKED causes, bugs found, page errors: console errors, JS exceptions, HTTP 4xx/5xx, failed requests, testcase
+      file warnings, report / tool problems). **Also record every other problem yourself** with
+      `run.issue({ category, testcase, issue, impact, action })` — category Environment / Application / Test data /
+      Testcase / Requirement / Tool / Other. E.g. env slow or down, account locked, test data missing, unclear spec,
+      unexpected popup, a workaround you had to use. Short, clear, English.
+    - **Missing testcases** — after reading the **whole DOM** of the screens of the ticket (fields, buttons, links,
+      tabs, select options, states, validation / error messages, permissions) and the ticket / spec, compare with the
+      testcases and record what **no testcase covers**:
+      `run.testcaseGap({ type: 'missing', area, detail, source: 'DOM' | 'Ticket' | 'Source code', suggestion: 'Verify …', priority, testcase })`.
+      Fields / buttons the run saw that no testcase names and steps it had to infer are added automatically.
+    - **Redundant testcases** — testcases that repeat another one, check nothing new, or are out of the ticket's scope:
+      `run.testcaseGap({ type: 'redundant', testcase, overlaps, detail, suggestion: 'Remove' | 'Merge into …' })`.
+      Testcases with identical steps and expected results are added automatically.
+    - Missing / Redundant have a **Decision** select box (Add / Not needed / Ask PM — Remove / Merge / Keep): the user
+      decides and edits the testcase file by hand. Never edit the testcase file.
+    Record gaps and issues **during** the run (they survive a resume). In the chat report give the counts.
+- **Final report — only when the user asks** ("export report final", "report final cho ticket"):
+  `node <SKILL_DIR>/scripts/final-report.js "<testcase file>"` (or `require('<SKILL_DIR>/lib').writeFinalReport(file)`)
+  → `final_report/final_report_<file>_ddmm_hhmm.xlsx` next to the testcase file:
+  - every testcase of the file with its **latest result over all runs** (first run + every retest), Reason, Evidences
+    (the user's Done / Not yet edits are kept), Evidence folder, Bug report(s), Backlog bug ticket (typed by the user
+    in the run reports), Last tested, and one column per run (Run 1, Run 2 (retest)… — `-` = not retested there);
+  - Summary sheet: final count per status, pass rate, list of the runs with links.
+  Give the user the file path and the final counts.
+
 ### 7. Report to the user
 
-Give: result folder path, status summary (Total / OK / NG / BLOCKED / CNT / Q&A / Retest / pass rate),
+Give: result folder path, status summary (Total / OK / NG / BLOCKED / In progress / Q&A / CNT / Retest / pass rate),
+the `report/test_report.xlsx` path with the number of run issues and missing / redundant testcases,
 a table of FAIL & BLOCKED with reason and evidence folder, the bug report paths (`bug/case_XX_ID/bug_N…/`), the
 comparison with the previous run (new FAIL / fixed / still FAIL, changed screens), the testcase update suggestions
 (`report/testcase_suggestions.md`), pre-execution findings that remain open, and analysis limitations.
@@ -473,14 +516,16 @@ Only these statuses are shown (reports, exports, Excel evidence, comparison, con
 | **OK** | PASS | All expected results were verified by a check |
 | **NG** | FAIL | At least one expected result was not met — the testcase has a bug (bug report written) |
 | **BLOCKED** | BLOCKED | Could not proceed: missing prerequisite, information, account, environment, or expected result could not be verified automatically; or Blocked by PM / dev |
-| **CNT** | NOT RUN | Could Not Test — the testcase was not tested (CNT in the file, out of this run's scope, not reached) |
+| **In progress** | IN PROGRESS | Not finished yet — not reached in this run (no \`run.case\` for it), or the run stopped before / during it. Becomes OK / NG / … when it runs (resume) |
+| **CNT** | NOT RUN | Could Not Test — the testcase is not tested (CNT in the file, out of this run's scope, error case in a happy run) |
 | **Q&A** | QA | Waiting for Q&A / confirmation from PM or the customer (e.g. Mediba) — not run |
 | **Retest** | RETEST | Has a bug, waiting for the fix — runs (and becomes OK / NG) when a retest is asked |
 
-The reason of BLOCKED / CNT / Q&A / Retest goes to the Notes column (section 6). Old results with SKIPPED are shown as CNT.
+The reason of BLOCKED / In progress / Q&A / CNT / Retest goes to the Notes column (section 6). In the company testcase template the
+Result column gets the template values instead (OK / NG / QA / Block / NT / 対象外, retest NG→OK / NG→NG — section 7). Old results with SKIPPED are shown as CNT.
 This document says PASS / FAIL for the internal values. `createRun({ statusLabels: false })` shows PASS / FAIL / NOT RUN.
 
-Recorded at testcase **and** step level. After a FAIL/BLOCKED step, remaining steps are CNT (not reached).
+Recorded at testcase **and** step level. After a FAIL/BLOCKED step, remaining steps are CNT (not reached); a testcase with no step executed is In progress.
 Case status: any FAIL → FAIL; else any BLOCKED → BLOCKED; all steps PASS → PASS.
 
 ## Output structure (created automatically next to the testcase file)
@@ -489,12 +534,14 @@ Case status: any FAIL → FAIL; else any BLOCKED → BLOCKED; all steps PASS →
 Testcases/
 ├── testcase_1897.xlsx                      ← never modified
 ├── bug/case_03_TC1897_003/bug_1/           ← bug report of a FAIL testcase (5j)
+├── final_report/final_report_testcase_1897_2312_1700.xlsx  ← final report of the ticket, on request (6c)
 └── result_runtest_2112_0930/               ← ddmm_hhmm; _2, _3… if the minute already exists
     ├── report/
     │   ├── index.html                      ← interactive report (filters, thumbnails, videos)
     │   ├── summary.md
     │   ├── results.json                    ← full data (case + step level)
     │   ├── pre-execution-analysis.md       ← when analysisFile/analysis was given
+    │   ├── test_report.xlsx                ← test report: status, reason, Evidences (Done / Not yet), bug, Backlog ticket (6c)
     │   ├── evidence.xlsx                   ← evidence workbook: summary + one sheet per testcase with its images
     │   ├── testcase_suggestions.md         ← inferred steps / fields / buttons the testcase does not mention
     │   ├── comparison.md, visual-diff.md   ← vs the previous run (when there is one)
@@ -520,6 +567,7 @@ Testcases not run (CNT / Q&A / Retest / BLOCKED from the status) and pre-blocked
 | Input | Exports in `report/` |
 |---|---|
 | `.xlsx` | `testcase_results.xlsx` = copy of the original workbook + columns *Execution Status, Actual Result, Failure/Block Reason, Evidence, Executed At* + sheets *Execution Summary*, *Step Results*; plus HTML/MD/JSON |
+| `.xlsx` in the **company testcase template** (header row with *Result* and *Re-test result*, e.g. files made by testcase-generator) | no extra columns: the results go into the template's own columns with its values — *Result* `OK` / `NG` / `QA` (Q&A) / `Block` (BLOCKED) / `NT` (CNT, In progress, Retest pending = `NG`) / `対象外` (CNT with an "out of scope" reason), *Date*, *Evidences* (evidence folder), the result *Note* after Result (reasons). Retest run: a case that was NG keeps `NG` in *Result* and gets *Re-test result* `NG→OK` / `NG→NG` + *Re-test date*. The design Note column is not touched. `createRun({ resultFormat: 'columns' })` forces the extra columns instead |
 | `.csv` | `testcase_results.csv` (original columns + result columns) and `testcase_results.xlsx`; plus HTML/MD/JSON |
 | `.md` | `testcase_results.md` (each testcase with status, actual result, step table, evidence links); plus HTML/JSON |
 | `.json` | `testcase_results.json` (original objects + result fields); plus HTML/MD |
@@ -531,7 +579,7 @@ Testcases not run (CNT / Q&A / Retest / BLOCKED from the status) and pre-blocked
 `video` (default true), `videoMode` (`'auto'` default: Playwright video if ffmpeg exists, else Chrome screencast | `'native'` | `'screencast'`),
 `caption` (default true), `highlightMs` (default 700),
 `testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000),
-`bugReports` (default true), `maskSecrets` (default true), `rerun` (`'failed'` \| result folder), `resume` (`true` \| result folder), `compare` / `visualDiff` (default true), `visualDiffThreshold` (default 0.002), `testcaseSuggestions` / `evidenceExcel` (default true), `mailUrl` (Mailpit / MailHog), `devices` / `orientations` (mobile / tablet — see playwright-mobile-evidences),
+`bugReports` (default true), `testReport` (default true), `resultFormat` (`'auto'` = template columns when the file is the company template, `'columns'` = always extra columns), `maskSecrets` (default true), `rerun` (`'failed'` \| result folder), `resume` (`true` \| result folder), `compare` / `visualDiff` (default true), `visualDiffThreshold` (default 0.002), `testcaseSuggestions` / `evidenceExcel` (default true), `mailUrl` (Mailpit / MailHog), `devices` / `orientations` (mobile / tablet — see playwright-mobile-evidences),
 `db` (default DB connection name for `ev.sql`), `aws: { profile, region }` (defaults for `ev.aws`), `overlayMs` (how long API/DB/AWS evidence stays on screen in the video, default 1500; 0 = no overlay).
 To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'msedge'`, or `executablePath`).
 

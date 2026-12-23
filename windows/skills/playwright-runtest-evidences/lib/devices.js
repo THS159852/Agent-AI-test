@@ -70,7 +70,7 @@ function resolveDevices(pw, devices, orientations) {
   return out;
 }
 
-const RANK = { FAIL: 5, BLOCKED: 4, 'NOT RUN': 3, PASS: 2, SKIPPED: 1, QA: 1, RETEST: 1 };
+const RANK = { FAIL: 5, BLOCKED: 4, 'IN PROGRESS': 3, 'NOT RUN': 3, PASS: 2, SKIPPED: 1, QA: 1, RETEST: 1 };
 const worst = (list) => list.reduce((a, b) => ((RANK[b] || 0) > (RANK[a] || 0) ? b : a), list[0]);
 
 /** Merge the per-device results of one testcase into the case result r (evidence paths get the device sub-folder). */

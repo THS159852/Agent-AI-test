@@ -48,7 +48,7 @@ function resolveRunDir(testcaseFile, which, { exclude, completeOnly } = {}) {
 
 /** Save the progress after every testcase (used by resume). */
 function saveState(run) {
-  const data = { run: { testcaseFile: run.testcaseFile, startedAt: run.startedAt, folder: run.dir }, seq: run.seq, cases: [...run.results.values()] };
+  const data = { run: { testcaseFile: run.testcaseFile, startedAt: run.startedAt, folder: run.dir }, seq: run.seq, cases: [...run.results.values()], issues: run.issues || [], gaps: run.gaps || [] };
   fs.writeFileSync(path.join(run.reportDir, STATE), JSON.stringify(data, null, 2), 'utf8');
 }
 

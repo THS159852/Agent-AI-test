@@ -26,7 +26,8 @@ fi
 TARGET="$(cd "$TARGET" && pwd)"
 
 RULE_SRC="$ROOT/config/rules/backlog-readonly.mdc"
-MCP_SRC="$ROOT/.mcp.json"
+MCP_SRC="$ROOT/.mcp.json.example"
+[ -f "$MCP_SRC" ] || MCP_SRC="$ROOT/.mcp.json"
 for p in "$RULE_SRC" "$MCP_SRC"; do
   [ -f "$p" ] || { echo "Missing source file: $p" >&2; exit 1; }
 done

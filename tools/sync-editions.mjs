@@ -7,7 +7,7 @@
 // Copied (whole folders, files missing in windows/ are removed from macos/):
 //   skills/playwright-runtest-evidences, skills/playwright-mobile-evidences, agents/mcps/mcp-playwright-browser-check
 // Checked only (these are edited by hand in both editions; GUIDE files and scripts differ on purpose):
-//   every skills/*/SKILL.md, agents/*.md, docs/QA_GLOBAL_RULES.md, .mcp.json
+//   every skills/*/SKILL.md, agents/*.md, docs/QA_GLOBAL_RULES.md, .mcp.json.example
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WIN = path.join(repo, "windows");
 const MAC = path.join(repo, "macos");
-const SYNC = ["skills/playwright-runtest-evidences", "skills/playwright-mobile-evidences", "agents/mcps/mcp-playwright-browser-check"];
+const SYNC = ["skills/playwright-runtest-evidences", "skills/playwright-mobile-evidences", "skills/testcase-generator", "agents/mcps/mcp-playwright-browser-check"];
 const SKIP = new Set(["node_modules", ".git", "browser-check-reports", ".auth-sessions", "package-lock.json"]);
 const checkOnly = process.argv.includes("--check");
 
@@ -56,7 +56,7 @@ for (const rel of SYNC) {
   }
 }
 
-const checks = [".mcp.json", "docs/QA_GLOBAL_RULES.md"];
+const checks = [".mcp.json.example", "docs/QA_GLOBAL_RULES.md"];
 for (const d of fs.readdirSync(path.join(WIN, "skills"))) checks.push(`skills/${d}/SKILL.md`);
 for (const d of fs.readdirSync(path.join(MAC, "skills"))) if (!fs.existsSync(path.join(WIN, "skills", d))) diffs.push(`skills/${d} (only in macos/)`);
 for (const f of fs.readdirSync(path.join(WIN, "agents"))) if (f.endsWith(".md")) checks.push(`agents/${f}`);

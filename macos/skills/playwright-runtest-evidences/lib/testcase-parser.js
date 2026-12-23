@@ -19,10 +19,10 @@ const conv = require('./testcase-converters');
 // Header aliases (EN / VI / JA). Compared after normalization (lowercase, no spaces/punct).
 const ALIASES = {
   id: ['testcaseid', 'tcid', 'caseid', 'id', 'testid', 'no', 'tcno', 'matc', 'mãtc', 'matestcase', 'mãtestcase', 'テストケースid', '項番', 'ケースid', 'no.'],
-  title: ['title', 'testcase', 'testcasetitle', 'testcasename', 'name', 'summary', 'scenario', 'testscenario', 'tieude', 'tiêuđề', 'tentestcase', 'têntestcase', 'テスト項目', 'テストケース名', '項目', '確認項目'],
+  title: ['title', 'case1', 'testcase', 'testcasetitle', 'testcasename', 'name', 'summary', 'scenario', 'testscenario', 'tieude', 'tiêuđề', 'tentestcase', 'têntestcase', 'テスト項目', 'テストケース名', '項目', '確認項目'],
   preconditions: ['precondition', 'preconditions', 'precond', 'prerequisite', 'prerequisites', 'dieukien', 'điềukiện', 'điềukiệntiênquyết', '前提条件', '事前条件'],
   steps: ['steps', 'teststeps', 'step', 'procedure', 'actions', 'action', 'stepdescription', 'cacbuoc', 'cácbước', 'bướcthựchiện', '手順', 'テスト手順', '操作手順', '操作'],
-  testData: ['testdata', 'data', 'inputdata', 'dulieu', 'dữliệu', 'dữliệutest', 'テストデータ', '入力値', '入力データ'],
+  testData: ['testdata', 'datatest', 'data', 'inputdata', 'dulieu', 'dữliệu', 'dữliệutest', 'テストデータ', '入力値', '入力データ'],
   expected: ['expected', 'expectedresult', 'expectedresults', 'expectedoutput', 'ketquamongdoi', 'kếtquảmongđợi', '期待結果', '期待値', '確認内容'],
   priority: ['priority', 'severity', 'douutien', 'độưutiên', '優先度'],
   stepNo: ['stepno', 'stepnumber', 'step#', 'buoc', 'bước', 'ステップ', '手順no'],
@@ -36,7 +36,8 @@ function matchField(header) {
   for (const [field, list] of Object.entries(ALIASES)) {
     if (list.some((a) => norm(a) === n)) return field;
   }
-  // loose contains-match for long headers like "Expected Result (VN)"
+  // loose contains-match for long headers like "Expected Result (VN)" — not for sentences (cover / description cells)
+  if (n.length > 40) return null;
   if (/expect|mongđợi|mongdoi|期待/.test(n)) return 'expected';
   if (/precond|điềukiện|前提/.test(n)) return 'preconditions';
   if (/teststep|手順|bước/.test(n)) return 'steps';
@@ -116,11 +117,19 @@ function casesFromTable(rows, source) {
   let cur = null;
   const val = (cells, f) => (map[f] === undefined ? '' : String(cells[map[f]] == null ? '' : cells[map[f]]).trim());
 
+  // company template: the ID is written in the Detail column ("ID: OW-HP-001"); the No column is only =ROW()-20
+  const detailIdx = headers.findIndex((h) => /^(detail|details|詳細)$/i.test(h));
+  const idFromDetail = (cells) => { const m = detailIdx < 0 ? null : String(cells[detailIdx] || '').match(/\bID\s*[:：]\s*([A-Za-z0-9][\w.\-]*)/); return m ? m[1] : ''; };
   for (let i = hIdx + 1; i < rows.length; i++) {
     const { cells, row } = rows[i];
     if (!cells.some((c) => String(c == null ? '' : c).trim())) continue;
-    const id = val(cells, 'id');
+    if (/削除禁止|do not delete/i.test(String(cells[0] || ''))) break; // end of the template's data area
+    let id = val(cells, 'id');
     const title = val(cells, 'title');
+    const dId = idFromDetail(cells);
+    if (dId && (!id || /^\d+$/.test(id))) id = dId;
+    // a row that has only the row number (template formula) and nothing else is an empty template row
+    if (!title && !val(cells, 'steps') && !val(cells, 'expected') && cells.filter((c) => String(c == null ? '' : c).trim()).length <= 2) continue;
     // A new case starts on a new ID (or a new title when there is no ID column).
     // Same ID repeated (merged cells) or empty ID = continuation row of the current case.
     const startsNew = !cur || (id && id !== cur.id) || (map.id === undefined && title && title !== cur.title);
@@ -172,7 +181,7 @@ function cellText(v) {
     if (v.richText) return v.richText.map((r) => r.text).join('');
     if (v.text !== undefined) return typeof v.text === 'object' ? cellText(v.text) : String(v.text);
     if (v.result !== undefined) return cellText(v.result);
-    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (v instanceof Date) return isNaN(v) ? "" : v.toISOString().slice(0, 10);
     if (v.error) return String(v.error);
   }
   return String(v);
@@ -185,6 +194,7 @@ async function parseExcel(file) {
   const sheets = [];
   let all = [];
   wb.eachSheet((ws) => {
+    if (ws.state === 'hidden' || ws.state === 'veryHidden') return; // template summary / list sheets
     const rows = [];
     ws.eachRow({ includeEmpty: false }, (r, rowNumber) => {
       const cells = [];
@@ -193,11 +203,14 @@ async function parseExcel(file) {
     });
     const res = casesFromTable(rows, { format: 'xlsx', sheet: ws.name });
     if (res.cases.length) {
-      sheets.push({ name: ws.name, headerRow: res.headerRow, headers: res.headers, count: res.cases.length });
-      all = all.concat(res.cases);
+      const m = mapHeaders(res.headers);
+      sheets.push({ name: ws.name, headerRow: res.headerRow, headers: res.headers, count: res.cases.length, full: m.steps !== undefined || m.expected !== undefined, cases: res.cases });
     }
   });
-  return { cases: all, meta: { sheets } };
+  // a sheet with only ID / title-like columns (cover, index) is not a testcase sheet when another sheet has steps / expected
+  const keep = sheets.some((x) => x.full) ? sheets.filter((x) => x.full) : sheets;
+  keep.forEach((x) => { all = all.concat(x.cases); delete x.cases; delete x.full; });
+  return { cases: all, meta: { sheets: keep } };
 }
 
 // ---------------------------------------------------------------- CSV / TSV

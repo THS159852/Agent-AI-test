@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { lb, summaryLine } = require('./status-label');
-const FILL = { PASS: 'FFD9EAD3', FAIL: 'FFF4CCCC', BLOCKED: 'FFFCE5CD', SKIPPED: 'FFEEEEEE', 'NOT RUN': 'FFEEEEEE', QA: 'FFEAD1F5', RETEST: 'FFD2E3FC' };
+const FILL = { PASS: 'FFD9EAD3', FAIL: 'FFF4CCCC', BLOCKED: 'FFFCE5CD', 'IN PROGRESS': 'FFFFF2CC', SKIPPED: 'FFEEEEEE', 'NOT RUN': 'FFEEEEEE', QA: 'FFEAD1F5', RETEST: 'FFD2E3FC' };
 const MAX_W = 900;
 
 function pngSize(file) {

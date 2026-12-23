@@ -15,7 +15,7 @@ cd Agent-AI-test/windows   # or: cd Agent-AI-test/macos
 
 Each edition is self-contained:
 
-- `.mcp.json` uses **relative paths** — Claude Code starts the MCP servers from the edition folder.
+- `.mcp.json.example` uses **relative paths** — the install script copies it to `.mcp.json` (local, git-ignored per the company AI policy); Claude Code starts the MCP servers from the edition folder.
 - The Playwright Browser Check MCP is **prebuilt** (`agents/mcps/mcp-playwright-browser-check/dist/` + `vendor/`): no `npm install`, no `npx playwright install`. It uses Playwright's Chromium if present, otherwise the installed Chrome (or Edge on Windows).
 - Requirements: Node.js ≥ 18, Google Chrome (or Microsoft Edge on Windows), Claude Code.
 
@@ -38,7 +38,7 @@ Everything lives in this repo — including `playwright-runtest-evidences` — s
 
 1. Edit in `windows/`. GUIDE files and the install scripts (`.ps1` / `.sh`) differ per OS on purpose: edit both editions.
 2. `node tools/sync-editions.mjs` — copies `skills/playwright-runtest-evidences` and the browser-check MCP to `macos/`,
-   then checks that SKILL.md files, the router, docs and `.mcp.json` match (`--check` only checks).
+   then checks that SKILL.md files, the router, docs and `.mcp.json.example` match (`--check` only checks).
 3. Commit and push.
 4. For machines that get the pack as claude.ai plugins (output in `plugins-build/`, git-ignored):
    - `node windows/skills/playwright-runtest-evidences/scripts/build-plugin.js`

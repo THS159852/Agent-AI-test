@@ -27,6 +27,10 @@ browser-check-reports/
 .auth-sessions/
 **/evidences/
 
+# MCP config: only .mcp.json.example is committed; each machine creates its own .mcp.json (install script)
+.mcp.json
+**/.claude/settings.json
+
 # Not used any more (MCP config is .mcp.json in each edition)
 .cursor/
 

@@ -19,7 +19,7 @@ User nhập yêu cầu → qa-agent-router (Agent) → skills/<tên>/SKILL.md �
 ```
 macos/                      ← bản macOS, mở Claude Code tại đây
 ├── README.md / README.vi.md
-├── .mcp.json                   ← cấu hình MCP, đường dẫn tương đối — clone về dùng ngay
+├── .mcp.json.example           ← cấu hình MCP (đường dẫn tương đối); script install tạo .mcp.json local từ file này (.mcp.json không bao giờ được commit)
 ├── install.sh  setup-backlog.sh  verify-install.sh  sync.sh
 ├── docs/
 │   ├── QA_GLOBAL_RULES.md (+ .vi.md)
@@ -156,7 +156,7 @@ Checklist: [`docs/BACKLOG_MCP_SETUP.vi.md`](docs/BACKLOG_MCP_SETUP.vi.md)
 
 ## Playwright Browser Check MCP
 
-`.mcp.json` trong folder này đã khởi động MCP bằng **đường dẫn tương đối** (`node agents/mcps/mcp-playwright-browser-check/dist/server.mjs`), nên clone về đâu cũng chạy được.
+`.mcp.json` trong folder này (script install tạo từ `.mcp.json.example`) khởi động MCP bằng **đường dẫn tương đối** (`node agents/mcps/mcp-playwright-browser-check/dist/server.mjs`), nên clone về đâu cũng chạy được.
 
 1. Mở Claude Code **tại folder này** (`macos/`): `claude`
 2. Đồng ý (approve) các MCP server của project khi được hỏi
@@ -169,7 +169,7 @@ Video evidence: `.mp4` khi có ffmpeg, nếu không thì giữ `.webm` gốc (ho
 |------|-------------------|
 | `browser-check-reports/` | Report, ảnh, video local |
 | `.auth-sessions/` | Cookie và storage của phiên OAuth/SSO |
-| `BACKLOG_*` đã điền trong `.mcp.json` | Không commit API key thật — giá trị trên Git luôn để trống |
+| `BACKLOG_*` đã điền trong `.mcp.json` | `.mcp.json` nằm trong .gitignore (quy chuẩn AI công ty); trên Git chỉ có `.mcp.json.example` với giá trị trống |
 
 Người bảo trì (máy có internet), sau khi sửa `src/`: `cd agents/mcps/mcp-playwright-browser-check && npm install && npm run build` rồi commit `dist/` + `vendor/` **ở cả 2 bản**.
 

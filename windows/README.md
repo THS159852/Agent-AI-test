@@ -19,7 +19,7 @@ User request → qa-agent-router (Agent) → skills/<name>/SKILL.md → Output
 ```
 windows/                      ← Windows edition — start Claude Code here
 ├── README.md / README.vi.md
-├── .mcp.json                   ← MCP config, relative paths — works right after clone
+├── .mcp.json.example           ← MCP config (relative paths); install creates the local .mcp.json from it (.mcp.json is never committed)
 ├── install.ps1  setup-backlog.ps1  verify-install.ps1  sync.ps1
 ├── docs/
 │   ├── QA_GLOBAL_RULES.md (+ .vi.md)
@@ -145,7 +145,7 @@ Checklist: [`docs/BACKLOG_MCP_SETUP.vi.md`](docs/BACKLOG_MCP_SETUP.vi.md) · [`d
 
 ## Playwright Browser Check MCP
 
-`.mcp.json` in this folder already starts it with a **relative path** (`node agents/mcps/mcp-playwright-browser-check/dist/server.mjs`), so it works wherever the repo is cloned.
+`.mcp.json` in this folder (created by the install script from `.mcp.json.example`) starts it with a **relative path** (`node agents/mcps/mcp-playwright-browser-check/dist/server.mjs`), so it works wherever the repo is cloned.
 
 1. Start Claude Code **in this folder** (`windows/`): `claude`
 2. Approve the project MCP servers when asked
@@ -158,7 +158,7 @@ Video evidence: `.mp4` when ffmpeg is available, otherwise the original `.webm` 
 |------|-------------------|
 | `browser-check-reports/` | Local reports, screenshots, videos |
 | `.auth-sessions/` | Cookies and browser storage from OAuth/SSO session capture |
-| Filled `BACKLOG_*` in `.mcp.json` | Never commit a real API key — keep the committed values empty |
+| Filled `BACKLOG_*` in `.mcp.json` | `.mcp.json` is in .gitignore (company AI policy); only `.mcp.json.example` with empty values is committed |
 
 Maintainers (machine with internet), after editing `src/`: `cd agents/mcps/mcp-playwright-browser-check && npm install && npm run build` and commit `dist/` + `vendor/` **in both editions**.
 

@@ -20,7 +20,8 @@ if (-not (Test-Path -LiteralPath $Target)) {
 }
 
 $ruleSrc = Join-Path $root "config\rules\backlog-readonly.mdc"
-$mcpSnippetSrc = Join-Path $root ".mcp.json"
+$mcpSnippetSrc = Join-Path $root ".mcp.json.example"
+if (-not (Test-Path -LiteralPath $mcpSnippetSrc)) { $mcpSnippetSrc = Join-Path $root ".mcp.json" }
 $gitignoreSnippet = @"
 # Optional local Backlog env file (never commit)
 .backlog-mcp.env

@@ -16,6 +16,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# MCP config: .mcp.json is not committed (company AI policy) - create it from .mcp.json.example once.
+if [ ! -f "$ROOT/.mcp.json" ] && [ -f "$ROOT/.mcp.json.example" ]; then
+  cp "$ROOT/.mcp.json.example" "$ROOT/.mcp.json"
+  echo "Created .mcp.json from .mcp.json.example (local only, never committed)"
+fi
+
 AGENTS_DST="$HOME/.claude/agents"
 SKILLS_DST="$HOME/.claude/skills"
 

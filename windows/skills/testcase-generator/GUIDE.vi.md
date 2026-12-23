@@ -15,13 +15,14 @@ Chuyển requirement thành **testcase QA thực thi được**: có traceabilit
 
 | Thành phần | Nội dung |
 |------------|----------|
-| Testcase | Bảng markdown (11 cột chuẩn) |
-| Coverage | Summary + ma trận + gaps |
+| Testcase | Bảng markdown (12 cột chuẩn, có cột Technique) |
+| Coverage | Summary + coverage matrix + kỹ thuật đã áp dụng + gaps |
+| Cross-check log | Model nào đã check chéo, lỗi tìm thấy, chấp nhận / bác bỏ |
 | Thiếu sót | Assumptions / Questions / Risks |
 
 ### Cột chuẩn
 
-`ID` · `Module` · `Requirement Ref` · `Title` · `Preconditions` · `Test Data` · `Steps` · `Expected Result` · `Priority` · `Test Type` · `Auto Candidate`
+`ID` · `Module` · `Requirement Ref` · `Title` · `Preconditions` · `Test Data` · `Steps` · `Expected Result` · `Priority` · `Test Type` · `Technique` · `Auto Candidate`
 
 ## Quy tắc tiêu đề (bắt buộc)
 
@@ -34,14 +35,42 @@ Verify <đối tượng> <kết quả mong đợi>
 - **Toàn bộ các cột — Title, Steps, Expected Result, ... — đều phải viết bằng tiếng Anh**, kể cả khi yêu cầu gốc bằng tiếng Việt
 - Ví dụ đầy đủ: [examples.md](examples.md)
 
-## Kỹ thuật thiết kế test
+## Coverage matrix là trung tâm
 
-| Kỹ thuật | Dùng khi |
+Mọi testcase sinh ra từ 1 dòng của matrix (AC, business rule, validation field, API endpoint + status code, chuyển
+trạng thái, quyền role × action, element / message trên màn hình). Dòng nào trong scope cũng phải có testcase hoặc ghi rõ
+lý do gap. Không có testcase nào nằm ngoài matrix / ngoài scope.
+
+## Kỹ thuật thiết kế test — chọn theo ngữ cảnh ticket
+
+Chọn kỹ thuật cho **từng dòng matrix** dựa trên nội dung ticket, không áp cùng một bộ cho mọi ticket. Testcase có cột
+**Technique**, phần tổng kết ghi kỹ thuật nào đã áp dụng / không áp dụng và vì sao.
+
+| Dấu hiệu trong ticket | Kỹ thuật |
 |----------|----------|
-| Equivalence partitioning | Phân lớp input hợp lệ / không hợp lệ |
-| Boundary values | Min, max, empty, null |
-| Decision table | Rule nhiều điều kiện (giảm giá, phê duyệt) |
-| State transition | Luồng trạng thái Draft → Approved |
+| Input có lớp hợp lệ / không hợp lệ | Equivalence partitioning |
+| Giới hạn số / độ dài / ngày **được spec định nghĩa** | Boundary value analysis (spec không ghi giới hạn → hỏi, không tự bịa) |
+| Nhiều điều kiện quyết định kết quả | Decision table / cause–effect |
+| Có status / workflow | State transition |
+| Nhiều tham số / option độc lập | Pairwise |
+| Form / bộ lọc nhiều chiều | Classification tree |
+| Luồng end-to-end chính + phụ | Use case / scenario |
+| Dữ liệu tạo / xem / sửa / xoá qua màn hình, API | CRUD matrix |
+| Nhiều role khác quyền | Permission matrix |
+| Điểm dễ lỗi: double submit, back, hết session, ký tự đặc biệt / tiếng Nhật, sửa đồng thời | Error guessing |
+| Quy ước UI, label, message | Checklist |
+
+## Check chéo bằng nhiều model AI
+
+Testcase không chỉ do 1 model sinh ra rồi export ngay:
+
+1. **Check scope + matrix (trước khi viết case):** 1 model khác chỉ đọc tài liệu gốc, tự rút ra scope và matrix; so với
+   bản của model chính, chỗ nào khác nhau thì đối chiếu tài liệu gốc để quyết định, không rõ thì đưa vào Questions.
+2. **Check testcase (sau khi viết):** ít nhất 2 model khác nhau review song song (scope, thiếu điều kiện, sai expected,
+   sai kỹ thuật, trùng case, tự bịa rule). Lỗi được 2+ model cùng chỉ ra → sửa; chỉ 1 model chỉ ra → chỉ sửa khi tìm
+   thấy trong tài liệu gốc; các model bất đồng → đưa vào Questions. Sửa xong review lại phần đã đổi (tối đa 2 vòng).
+3. Output có **Cross-check log**: model nào đã check, bao nhiêu lỗi, chấp nhận / bác bỏ và lý do.
+   Nếu môi trường chỉ có 1 model thì ghi rõ "Cross-check: single model only".
 
 ## Mức ưu tiên
 
@@ -68,6 +97,15 @@ Verify <đối tượng> <kết quả mong đợi>
 - Không trùng case
 - P0 đủ happy path + security
 
+## Ticket FE / BE và template Excel (chuẩn của bạn)
+
+- Skill tự chọn quy tắc theo layer của ticket: **FE** (màn hình, GA, network) → `references/fe-rules.md`; **BE** (API, batch, DB) → `references/be-rules.md`. Ticket có cả hai thì tách 2 pack hoặc hỏi bạn.
+- Mỗi lượt chỉ 1 loại case: happycase → edgecase → negativecase. Mỗi lượt: matrix + kỹ thuật + check chéo nhiều model → review bằng testcase-reviewer → export → report → **dừng chờ bạn OK**.
+- Xuất vào template `templates/template_testcase.xlsx` (đã làm sạch: không tên người, không dữ liệu dự án, không link ngoài; giữ chart / công thức / dropdown). Upload template khác thì skill dùng template đó (`--template`).
+- File: `<loại>case_<số ticket>.xlsx`; `full_testcase_<số ticket>.xlsx` (gộp 1 sheet) chỉ khi bạn ra lệnh.
+- Prompt mẫu có đủ placeholder: `references/prompt-template.vi.md`. Quy chuẩn AI công ty: `references/ai-policy.md`.
+- Khi run test bằng playwright-runtest-evidences trên file theo template này, kết quả ghi vào cột Result (OK / NG / QA / Block / NT / 対象外), retest ghi Re-test result (NG→OK / NG→NG).
+
 ## Export
 
 - Paste bảng vào Excel / Google Sheets
@@ -87,3 +125,8 @@ requirement-analyzer (AC lộn xộn) → testcase-generator → testcase-review
 | `SKILL.md` | Workflow đầy đủ cho AI |
 | `examples.md` | Ví dụ login, form, API |
 | `GUIDE.md` | Bản tiếng Anh |
+| `references/fe-rules.md` · `references/be-rules.md` | Quy tắc ticket FE / BE |
+| `references/template-format.md` · `templates/template_testcase.xlsx` | Template Excel và cách điền |
+| `scripts/export-testcases.js` | Xuất testcase vào template / gộp file full |
+| `references/prompt-template.vi.md` | Prompt mẫu có placeholder |
+| `references/ai-policy.md` | Quy chuẩn AI công ty áp dụng cho việc viết testcase |

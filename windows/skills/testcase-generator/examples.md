@@ -16,7 +16,7 @@ Full samples for the testcase-generator skill. Titles are English and start with
 
 | ID | Module | Requirement Ref | Title | Preconditions | Test Data | Steps | Expected Result | Priority | Test Type | Auto Candidate |
 |----|--------|-----------------|-------|---------------|-----------|-------|-----------------|----------|-----------|----------------|
-| LOGIN-TC-001 | Login | US-42 / AC-1 | Verify user is redirected to dashboard after login with valid credentials | User exists and is active; user is on login page | email: `active.user@test.com`, password: `ValidPass123!` | 1. Open `/login` 2. Enter email 3. Enter password 4. Click [Sign In] | URL is `/dashboard`; welcome message shows user's display name | P0 | Functional | Yes |
+| LOGIN-TC-001 | Login | US-42 / AC-1 | Verify user is redirected to dashboard after login with valid credentials | User exists and is active; user is on login page | email: `active.user@test.com`, password: `ValidPass#123` | 1. Open `/login` 2. Enter email 3. Enter password 4. Click [Sign In] | URL is `/dashboard`; welcome message shows user's display name | P0 | Functional | Yes |
 
 ### AC-2 — Invalid credentials
 

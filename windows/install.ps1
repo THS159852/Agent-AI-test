@@ -16,6 +16,13 @@ $agentsSrc = Join-Path $root "agents"
 $skillsSrc = Join-Path $root "skills"
 $docsSrc = Join-Path $root "docs"
 $ruleQaSrc = Join-Path $root "config\rules\qa-skills.mdc"
+# MCP config: .mcp.json is not committed (company AI policy) - create it from .mcp.json.example once.
+$mcpLocal = Join-Path $root ".mcp.json"
+$mcpExample = Join-Path $root ".mcp.json.example"
+if (-not (Test-Path -LiteralPath $mcpLocal) -and (Test-Path -LiteralPath $mcpExample)) {
+    Copy-Item -LiteralPath $mcpExample -Destination $mcpLocal
+    Write-Host "Created .mcp.json from .mcp.json.example (local only, never committed)"
+}
 $agentsDst = Join-Path $env:USERPROFILE ".claude\agents"
 $skillsDst = Join-Path $env:USERPROFILE ".claude\skills"
 

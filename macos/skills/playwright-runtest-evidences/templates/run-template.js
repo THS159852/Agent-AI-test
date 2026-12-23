@@ -23,6 +23,14 @@ const { createRun } = require(path.join('__SKILL_DIR__', 'lib'));   // e.g. F:/V
   });
 
   // ---- TC example: login + image check -------------------------------------------------
+  // After reading the whole DOM of the ticket's screens + the ticket: testcases that are missing / not needed
+  // (→ "Missing testcases" / "Redundant testcases" sheets of report/test_report.xlsx; the user decides)
+  run.testcaseGap({ type: 'missing', area: 'Profile screen', detail: 'No testcase for the [Cancel] button', source: 'DOM',
+    suggestion: 'Verify the form closes without saving when [Cancel] is clicked', priority: 'Medium' });
+  run.testcaseGap({ type: 'redundant', testcase: 'TC1897_013', overlaps: 'TC1897_001', detail: 'Same check as TC1897_001 step 2', suggestion: 'Merge into TC1897_001' });
+  // Any problem during the run (→ "Run issues" sheet)
+  // run.issue({ category: 'Environment', testcase: 'TC1897_010', issue: 'STG was down 10:05-10:15 (HTTP 503)', impact: 'Retried after it came back', action: '' });
+
   await run.case('TC1897_001', async (tc) => {
     const { page } = tc;
 

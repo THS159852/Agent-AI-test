@@ -30,7 +30,7 @@ const backend = {
   collections: require('./backend/collections'),
 };
 
-const STATUS = { PASS: 'PASS', FAIL: 'FAIL', BLOCKED: 'BLOCKED', SKIPPED: 'SKIPPED', NOT_RUN: 'NOT RUN', QA: 'QA', RETEST: 'RETEST' };
+const STATUS = { PASS: 'PASS', FAIL: 'FAIL', BLOCKED: 'BLOCKED', SKIPPED: 'SKIPPED', NOT_RUN: 'NOT RUN', IN_PROGRESS: 'IN PROGRESS', QA: 'QA', RETEST: 'RETEST' };
 
 class BlockedError extends Error { constructor(m) { super(m); this.name = 'BlockedError'; } }
 class VerificationError extends Error { constructor(m) { super(m); this.name = 'VerificationError'; } }
@@ -81,6 +81,7 @@ class Run {
       this.rerunFrom = prev.name;
       this.rerunIds = new Set((prev.data.cases || []).filter((c) => c.status === 'FAIL').map((c) => c.id));
       this.rerunPrev = new Map((prev.data.cases || []).map((c) => [c.id, c]));
+      this.rerunPrevDir = prev.dir;
       this.opts = opts = { ...opts, retest: opts.retest === true ? true : [...(Array.isArray(opts.retest) ? opts.retest : []), ...this.rerunIds] };
       console.log(`🔁 Retest of the NG testcases of ${prev.name}: ${[...this.rerunIds].join(', ') || '(none)'}`);
     }
@@ -98,8 +99,10 @@ class Run {
     this.results = new Map(); // id -> case result
     this.browser = null;
     this.bugs = [];
+    this.issues = []; this.gaps = []; this.runWarnings = [];
     if (this.resumeFrom) {
       const st = hist.loadState(this.dir) || { cases: [] };
+      this.issues = Array.isArray(st.issues) && !st.summary ? [...st.issues] : []; this.gaps = Array.isArray(st.gaps) ? [...st.gaps] : []; // recorded before the stop (results.json has them as collected lists)
       for (const r of st.cases || []) if (['PASS', 'FAIL', 'BLOCKED', 'SKIPPED', 'QA', 'RETEST'].includes(r.status) || (r.executed === false && r.status === 'NOT RUN' && r.reason !== 'Not executed in this run')) this.results.set(r.id, r);
       this.resumedIds = new Set(this.results.keys());
       this.seq = Math.max(0, st.seq || 0, ...[...this.results.values()].map((r) => r.seq || 0));
@@ -251,8 +254,9 @@ class Run {
    * Not run in this run (no browser, no evidence folder). The reason is a short note (Notes column of the export).
    * as: 'NOT RUN' (shown CNT, default) | 'BLOCKED' | 'QA' | 'RETEST' | 'PASS' (already OK) | 'FAIL'
    */
-  skip(idOrCase, reason = 'Not run in this run', { as = STATUS.NOT_RUN, note } = {}) {
+  skip(idOrCase, reason = 'Not run in this run', { as = STATUS.NOT_RUN, note, keep = true } = {}) {
     const c = this.findCase(idOrCase);
+    if (keep && this._keepPrevious(c)) return;
     const r = this.baseResult(c, as, reason);
     r.executed = false;
     // note: the real reason (from PM / dev / the user) — written to the Notes column; generic reasons only fill an empty one
@@ -260,9 +264,52 @@ class Run {
     r.endedAt = nowIso();
     this.results.set(c.id, r);
     hist.saveState(this);
-    const icon = { PASS: '✅', BLOCKED: '⛔', QA: '❓', RETEST: '🔁' }[as] || '⚪';
+    const icon = { PASS: '✅', FAIL: '❌', BLOCKED: '⛔', 'IN PROGRESS': '⏳', QA: '❓', RETEST: '🔁' }[as] || '⚪';
     console.log(`${icon} ${c.id} ${lb(as)} (not run) — ${reason}`);
   }
+
+  /**
+   * Retest of the NG testcases (createRun({ rerun })): a testcase that is not retested keeps its result of the run being
+   * retested (status, reason, evidence link, bug report). → true when kept.
+   */
+  _keepPrevious(c) {
+    if (!this.rerunIds || this.rerunIds.has(c.id) || this.results.has(c.id)) return false;
+    const was = this.rerunPrev && this.rerunPrev.get(c.id);
+    const as = was && was.status !== 'SKIPPED' ? was.status : STATUS.IN_PROGRESS;
+    const reason = was ? String(was.reason || '').replace(/^Kept from \S+ \(only NG testcases are retested\):?\s*/, '') : 'Not tested yet';
+    this.skip(c.id, `Kept from ${was && was.keptFrom ? was.keptFrom : this.rerunFrom} (only NG testcases are retested)${reason ? ': ' + reason : ''}`, { as, note: was ? (was.note || reason) : '', keep: false });
+    const r = this.results.get(c.id);
+    r.keptFrom = (was && was.keptFrom) || this.rerunFrom;
+    if (was) {
+      const ev = was.keptEvidence || was.evidenceFolder;
+      if (ev) r.keptEvidence = path.relative(this.dir, path.join(this.rerunPrevDir, ev)).split(path.sep).join('/');
+      if (was.bugReport) r.bugReport = was.bugReport;
+    }
+    return true;
+  }
+
+  /**
+   * A problem that came up during the run → "Run issues" sheet of report/test_report.xlsx.
+   *   run.issue({ category: 'Environment' | 'Application' | 'Test data' | 'Testcase' | 'Requirement' | 'Tool' | 'Other',
+   *               testcase: 'TC_001', issue: 'STG login page returned 503 for 5 minutes', impact: '…', action: '…' })
+   */
+  issue(info) {
+    const x = typeof info === 'string' ? { issue: info } : { ...info };
+    x.time = x.time || nowIso();
+    this.issues.push(x);
+    hist.saveState(this);
+    console.log(`   ⚠️  Issue${x.testcase ? ' (' + x.testcase + ')' : ''}: ${x.issue}`);
+  }
+
+  /**
+   * A testcase the ticket / screens need but the file does not have, or one that is not needed →
+   * "Missing testcases" / "Redundant testcases" sheets. The user decides; the testcase file is not edited.
+   *   run.testcaseGap({ type: 'missing', area: 'Profile screen', detail: 'No testcase for the [Cancel] button',
+   *                     source: 'DOM' | 'Ticket' | 'Source code', suggestion: 'Verify the form closes without saving when [Cancel] is clicked',
+   *                     priority: 'High' | 'Medium' | 'Low', testcase: 'related TC id' })
+   *   run.testcaseGap({ type: 'redundant', testcase: 'TC_012', overlaps: 'TC_004', detail: '…', suggestion: 'Merge into TC_004' })
+   */
+  testcaseGap(info) { this.gaps.push({ type: info.type === 'redundant' ? 'redundant' : 'missing', ...info }); hist.saveState(this); }
 
   /** Waiting for Q&A / confirmation from PM or the customer: not run, status Q&A, reason in the notes. */
   qa(idOrCase, reason) { this.skip(idOrCase, reason || 'Waiting for an answer / confirmation from PM or the customer', { as: STATUS.QA, note: reason || '' }); }
@@ -270,6 +317,7 @@ class Run {
   /** Mark a testcase as BLOCKED without executing (missing prerequisite/info/environment). */
   block(idOrCase, reason) {
     const c = this.findCase(idOrCase);
+    if (this._keepPrevious(c)) return;
     const r = this.baseResult(c, STATUS.BLOCKED, reason);
     r.endedAt = nowIso();
     this.results.set(c.id, r);
@@ -300,13 +348,7 @@ class Run {
       console.log(`↪️  ${c.id} already done in ${this.resumeFrom} (${done.status}) — kept`);
       return done;
     }
-    if (this.rerunIds && !this.rerunIds.has(c.id)) {
-      // not retested: keep the result of the run being retested
-      const was = this.rerunPrev && this.rerunPrev.get(c.id);
-      const as = was && was.status !== 'SKIPPED' ? was.status : STATUS.NOT_RUN;
-      this.skip(c.id, `Kept from ${this.rerunFrom} (only NG testcases are retested)${was && was.reason ? ': ' + was.reason : ''}`, { as });
-      return this.results.get(c.id);
-    }
+    if (this._keepPrevious(c)) return this.results.get(c.id);
     // Status / Bug columns of the testcase file: only Open / In progress run; Blocked / CNT skipped; bug → retest only
     const st = require('./case-status').decide(c, this.opts);
     if (!st.run) { this.skip(c.id, st.reason, { as: st.as, note: st.note }); return this.results.get(c.id); }
@@ -346,6 +388,7 @@ class Run {
         subs.push({ device: d, r: sub });
       }
       devicesLib.mergeDeviceResults(r, subs);
+      r.pageIssues = subs.flatMap((x) => (x.r.pageIssues || []).map((i) => ({ ...i, device: x.device.label })));
     }
 
     this._finalizeCase(r);
@@ -358,7 +401,7 @@ class Run {
     }
     writeCaseEvidenceReport(path.join(dir, 'evidence-report.md'), r);
     hist.saveState(this);
-    const icon = { PASS: '✅', FAIL: '❌', BLOCKED: '⛔', 'NOT RUN': '⚪', SKIPPED: '⚪' }[r.status] || '';
+    const icon = { PASS: '✅', FAIL: '❌', BLOCKED: '⛔', 'IN PROGRESS': '⏳', 'NOT RUN': '⚪', SKIPPED: '⚪' }[r.status] || '';
     console.log(`   ${icon} ${c.id}: ${lb(r.status)}${r.reason ? ' — ' + r.reason : ''}`);
     return r;
   }
@@ -403,6 +446,7 @@ class Run {
         try { if (await recorder.stop(path.join(dir, vName))) r.video = vName; } catch (e) { r.notes.push(`Video not saved: ${shortError(e)}`); }
       }
       try { video = page && page.video(); } catch (_) { video = null; }
+      if (tc && tc.pageIssues && tc.pageIssues.length) r.pageIssues = tc.pageIssues.map(({ at, ...i }) => i).slice(0, 50);
       if (tc && tc.extraContexts) for (const x of tc.extraContexts) await x.close().catch(() => {});
       if (context) await context.close().catch(() => {});
       if (video) {
@@ -436,7 +480,7 @@ class Run {
     } else if (executed.length === r.steps.length) {
       r.status = STATUS.PASS;
     } else if (!executed.length) {
-      r.status = STATUS.NOT_RUN; r.reason = 'No step was executed';
+      r.status = STATUS.IN_PROGRESS; r.reason = 'Not finished - no step was executed';
     } else {
       r.status = STATUS.BLOCKED;
       r.reason = `Steps not executed: ${r.steps.filter((s) => s.status === STATUS.NOT_RUN).map((s) => s.no).join(', ')}`;
@@ -448,19 +492,21 @@ class Run {
     }
   }
 
-  /** Close browser, mark untouched cases NOT RUN and write every report. */
+  /** Close browser, mark untouched cases In progress (not tested yet) and write every report. */
   async finish(extra = {}) {
     for (const c of this.parsed.cases) {
-      if (!this.results.has(c.id)) this.results.set(c.id, this.baseResult(c, STATUS.NOT_RUN, 'Not executed in this run'));
+      if (!this.results.has(c.id) && !this._keepPrevious(c)) this.results.set(c.id, this.baseResult(c, STATUS.IN_PROGRESS, 'Not tested yet - not reached in this run'));
     }
     const ordered = this.parsed.cases.map((c) => this.results.get(c.id));
+    // retest run: the status each retested case had before (template export writes NG→OK / NG→NG)
+    if (this.rerunPrev) ordered.forEach((r) => { const was = r && !r.keptFrom && this.rerunPrev.get(r.id); if (was) r.prevStatus = was.status; });
     // compare with the previous run of the same testcase file (statuses + screenshots); the pixel diff runs in the browser
     let comparison = null; let visual = null;
     const prev = this.opts.compare === false ? null : hist.resolveRunDir(this.testcaseFile, 'latest', { exclude: this.dir, completeOnly: true });
     if (prev) {
       comparison = hist.compareRuns(prev, ordered);
       if (this.opts.visualDiff !== false && this.browser) {
-        try { visual = await hist.visualDiff(this, prev, ordered, { threshold: this.opts.visualDiffThreshold }); } catch (e) { console.log(`   ⚠️  Visual comparison skipped: ${shortError(e)}`); }
+        try { visual = await hist.visualDiff(this, prev, ordered, { threshold: this.opts.visualDiffThreshold }); } catch (e) { this.runWarnings.push(`Visual comparison skipped: ${shortError(e)}`); console.log(`   ⚠️  Visual comparison skipped: ${shortError(e)}`); }
       }
     }
     if (this.browser) await this.browser.close().catch(() => {});
@@ -471,7 +517,7 @@ class Run {
         folder: this.dir, testcaseFile: this.testcaseFile, inputFormat: this.parsed.format,
         startedAt: this.startedAt, endedAt: nowIso(), baseURL: this.opts.baseURL || '',
         browser: this.browserLabel || (this.opts.browser && this.opts.browser.name) || 'chromium', videoMode: this.videoMode || '', awsIdentity: this.awsIds ? Object.values(this.awsIds).map((x) => x.text).join('; ') : '', environment: this.opts.environment || '', scope: this.isRegression() ? 'Full regression (error-message testcases included)' : `Happy case${this.runsErrorCases() ? ' + error-message testcases (asked)' : ' (error-message testcases skipped)'}`,
-        statusLabels: this.opts.statusLabels, resumedFrom: this.resumeFrom || '', rerunOf: this.rerunFrom || '', devices: this._devices().map((d) => d.label),
+        statusLabels: this.opts.statusLabels, resultFormat: this.opts.resultFormat || 'auto', resumedFrom: this.resumeFrom || '', rerunOf: this.rerunFrom || '', retest: !!(this.rerunFrom || this.opts.retest), devices: this._devices().map((d) => d.label),
         parserWarnings: this.parsed.warnings, analysisReport: fs.existsSync(path.join(this.reportDir, 'pre-execution-analysis.md')) ? 'pre-execution-analysis.md' : null,
         ...extra,
       },
@@ -481,6 +527,10 @@ class Run {
       visualDiff: visual,
       bugs: this.bugs.map((b) => ({ id: b.id, attempt: b.attempt, title: b.title, file: path.relative(path.dirname(this.testcaseFile), b.txt).split(path.sep).join('/') })),
     };
+    const sgList = require('./testcase-suggestions').collect(ordered, this.parsed.cases);
+    const findings = require('./run-findings');
+    data.issues = findings.collectIssues(this, ordered);
+    data.gaps = findings.collectGaps(this, ordered, sgList);
     const files = await writeAllReports(this.dir, data, this.parsed);
     const extraLinks = [];
     const put = (name, text, label) => { const p = path.join(this.reportDir, name); fs.writeFileSync(p, text, 'utf8'); files.push(p); extraLinks.push(`- [${label}](${name})`); };
@@ -488,11 +538,19 @@ class Run {
     if (visual) put('visual-diff.md', hist.visualDiffMd(visual), `Screen changes vs ${visual.previous}: ${visual.changed.length} of ${visual.compared} screenshots changed`);
     if (this.opts.testcaseSuggestions !== false) {
       const sg = require('./testcase-suggestions');
-      const list = sg.collect(ordered, this.parsed.cases);
+      const list = sgList;
       put('testcase_suggestions.md', sg.suggestionsMd(list, path.basename(this.testcaseFile)), `Testcase update suggestions (${list.length} testcase(s))`);
     }
     if (this.opts.evidenceExcel !== false && ordered.some((c) => c.evidenceFolder)) {
       try { const x = path.join(this.reportDir, 'evidence.xlsx'); await require('./evidence-excel').writeEvidenceExcel(x, data); files.push(x); extraLinks.push('- [Evidence workbook (Excel)](evidence.xlsx)'); } catch (e) { console.log(`   ⚠️  evidence.xlsx not written: ${shortError(e)}`); }
+    }
+    if (this.opts.testReport !== false) {
+      try {
+        const x = path.join(this.reportDir, 'test_report.xlsx');
+        const tr = await require('./test-report').writeRunReport(x, data);
+        files.push(x); extraLinks.push(`- [Test report (Excel) — ${tr.rows} testcase(s)${tr.retestOnly ? ', retest: non-OK testcases only' : ''}; ${tr.issues} run issue(s), ${tr.missing} missing / ${tr.redundant} redundant testcase(s)](test_report.xlsx)`);
+        console.log(`📝 Test report: ${tr.issues} run issue(s) | ${tr.missing} missing testcase(s) | ${tr.redundant} redundant testcase(s) → report/test_report.xlsx`);
+      } catch (e) { console.log(`   ⚠️  test_report.xlsx not written: ${shortError(e)}`); }
     }
     if (data.bugs.length) extraLinks.push(...data.bugs.map((b) => `- 🐞 ${b.id}: \`${b.file}\` (next to the testcase file)`));
     if (extraLinks.length) fs.appendFileSync(path.join(this.reportDir, 'summary.md'), `\n\n## More from this run\n\n${extraLinks.join('\n')}\n`, 'utf8');
@@ -516,7 +574,7 @@ class Run {
 }
 
 function summarize(cases) {
-  const s = { total: cases.length, PASS: 0, FAIL: 0, BLOCKED: 0, 'NOT RUN': 0, QA: 0, RETEST: 0 };
+  const s = { total: cases.length, PASS: 0, FAIL: 0, BLOCKED: 0, 'IN PROGRESS': 0, QA: 0, 'NOT RUN': 0, RETEST: 0 };
   cases.forEach((c) => { const k = c.status === 'SKIPPED' ? 'NOT RUN' : c.status; s[k] = (s[k] || 0) + 1; });
   // pass rate counts only testcases executed in this run (not the ones kept / already OK)
   const ex = cases.filter((c) => c.executed !== false && ['PASS', 'FAIL', 'BLOCKED'].includes(c.status));

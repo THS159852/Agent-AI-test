@@ -81,7 +81,7 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
 | 4. Chọn evidence | AI tự quyết định chụp ảnh ở bước nào, highlight phần tử nào |
 | 5. Chạy test | Mỗi testcase một browser context + **một video riêng** |
 | 6. Xem lại kết quả | Phân biệt lỗi sản phẩm (FAIL) với lỗi môi trường (BLOCKED) / lỗi script (sửa và chạy lại) |
-| 7. Báo cáo | Tóm tắt số OK/NG/BLOCKED/CNT/Q&A/Retest, danh sách case lỗi kèm đường dẫn evidence |
+| 7. Báo cáo | Tóm tắt số OK/NG/BLOCKED/In progress/Q&A/CNT/Retest, file test_report.xlsx, danh sách case lỗi kèm đường dẫn evidence |
 
 > ⚠️ File testcase gốc **không bao giờ bị sửa**. Expected result không bị thay đổi theo suy đoán — nếu thấy
 > không khớp với requirement/source code, AI chỉ **báo cáo**, vẫn chạy theo expected result đang ghi.
@@ -214,7 +214,7 @@ Không đọc trực tiếp: `.xls` (cũ), `.doc`, `.pdf`, `.numbers` → lưu l
 | Pass / OK / Done / Closed | Không chạy → **OK** (đã xong) |
 | Giá trị khác | Không chạy → **CNT**, Notes ghi rõ giá trị |
 
-**Cột Notes**: lý do của case BLOCKED / CNT / Q&A / Retest được ghi ngắn gọn, rõ ý (tiếng Anh) vào **chính cột Notes có sẵn
+**Cột Notes**: lý do của case BLOCKED / In progress / Q&A / CNT / Retest được ghi ngắn gọn, rõ ý (tiếng Anh) vào **chính cột Notes có sẵn
 của testcase** (Notes / Remark / Comment / 備考 / Ghi chú) trong file kết quả xuất ra (file gốc không bị sửa), không thêm cột
 trùng. Note cũ được giữ, lý do thêm vào dòng mới, ví dụ `[CNT] No iOS 16 device available`. Chỉ file không có cột Notes
 mới được thêm cột `Notes`.
@@ -266,6 +266,24 @@ Testcases/bug/case_03_TC1897_003/
 
 ### Các file thêm trong report
 
+- `report/test_report.xlsx` — **report của lần chạy** để bạn đánh giá: sheet Summary đếm OK / NG / BLOCKED / In progress /
+  Q&A / CNT / Retest + pass rate; sheet Report có cột **Reason** (lý do status, trống với case OK), **Evidences** (selectbox
+  Done / Not yet, tự chọn sẵn theo kết quả chạy, bạn sửa được), link evidence, link bug report và cột **Backlog bug ticket**
+  để bạn tự điền mã ticket sau khi log bug (lần retest sau và report final tự mang theo).
+  Lần **retest**: report chỉ liệt kê các case **không phải OK**.
+  Mỗi hạng mục là 1 sheet riêng:
+  - **Run issues** — mọi vấn đề phát sinh khi chạy: lỗi môi trường / setup, nguyên nhân BLOCKED, bug tìm thấy, lỗi trên
+    trang (console error, JS exception, HTTP 4xx/5xx, request lỗi), cảnh báo file testcase, và các vấn đề AI ghi nhận
+    (môi trường chậm/sập, account bị khoá, thiếu data, spec không rõ…) — kèm ảnh hưởng và việc cần làm.
+  - **Missing testcases** — sau khi đọc toàn bộ DOM màn hình và ticket, những gì chưa testcase nào cover (field,
+    button, link, tab, trạng thái, message lỗi, quyền…), kèm testcase đề xuất (Verify …) và mức ưu tiên.
+  - **Redundant testcases** — testcase trùng nhau, không kiểm tra gì mới hoặc ngoài scope ticket.
+  - 2 sheet Missing / Redundant có cột **Decision** dạng selectbox (Add / Not needed / Ask PM — Remove / Merge / Keep)
+    để bạn quyết định rồi tự sửa file testcase (AI không sửa file testcase).
+- **Report final của ticket** — khi bạn yêu cầu "export report final": file
+  `final_report/final_report_<file>_ddmm_hhmm.xlsx` cạnh file testcase, gồm toàn bộ testcase với kết quả mới nhất qua mọi
+  lần chạy (lần đầu + các lần retest), Reason, Evidences, link evidence, bug report, Backlog bug ticket, cột lịch sử từng
+  lần chạy (Run 1, Run 2 (retest)…; `-` = lần đó không retest) và sheet tổng hợp.
 - `report/evidence.xlsx` — evidence dạng Excel (エビデンス): sheet tổng hợp + mỗi case một sheet, ảnh chèn theo step.
 - `report/testcase_suggestions.md` — đề xuất bổ sung testcase (step phải tự suy ra, field / button testcase chưa nhắc).
   File testcase gốc không bị sửa; có thể đưa file này cho skill review testcase.
@@ -401,6 +419,7 @@ trong ảnh, file JSON/CSV/TXT và report (việc kiểm tra vẫn dùng giá tr
 | Input | File xuất trong `report/` |
 |---|---|
 | Excel `.xlsx` | `testcase_results.xlsx` — bản sao file gốc + thêm cột *Execution Status, Actual Result, Failure/Block Reason, Evidence, Executed At* (ô status tô màu) + sheet *Execution Summary* và *Step Results* |
+| Excel theo **template testcase của công ty** (hàng header có *Result* và *Re-test result*, vd file do testcase-generator tạo) | không thêm cột: kết quả ghi vào đúng cột của template với giá trị của template — *Result* `OK` / `NG` / `QA` (Q&A) / `Block` (BLOCKED) / `NT` (CNT, In progress; Retest đang chờ fix = `NG`) / `対象外` (CNT có lý do "out of scope"), *Date*, *Evidences* (folder evidence), cột *Note* kết quả nằm sau Result (lý do). Lần retest: case trước đó NG giữ `NG` ở *Result*, ghi *Re-test result* `NG→OK` / `NG→NG` + *Re-test date*. Cột Note thiết kế không bị đụng. `createRun({ resultFormat: 'columns' })` để quay về kiểu thêm cột |
 | CSV | `testcase_results.csv` (giữ nguyên cột gốc + cột kết quả) và `testcase_results.xlsx` |
 | Markdown | `testcase_results.md` — từng testcase kèm status, actual result, bảng step, link evidence |
 | JSON | `testcase_results.json` — object gốc + các field kết quả |
@@ -409,18 +428,20 @@ Luôn có thêm `index.html`, `summary.md`, `results.json`.
 
 ## 8. Trạng thái testcase
 
-Report, file kết quả testcase, Excel evidence và console chỉ dùng các status sau (không còn SKIPPED):
+Report, file kết quả testcase, Excel evidence, test report và console chỉ dùng các status sau (không còn SKIPPED):
 
 | Status | Ý nghĩa |
 |---|---|
 | **OK** | Tất cả expected result đã được kiểm tra và đúng |
 | **NG** | Ít nhất một expected result không đạt — case có bug (có bug report) |
 | **BLOCKED** | Không thể chạy tiếp do thiếu điều kiện tiên quyết, thông tin, account, môi trường lỗi — hoặc expected result không kiểm tra tự động được; hoặc PM/dev báo Blocked |
-| **CNT** | Could Not Test — case không test (CNT trong file, ngoài phạm vi lần chạy, chưa chạy tới) |
+| **In progress** | Chưa test xong — chưa chạy tới trong lần này, hoặc lần chạy bị dừng giữa chừng (chạy tiếp thì thành OK / NG / …) |
+| **CNT** | Could Not Test — case không test (CNT trong file, ngoài phạm vi lần chạy, case error message khi chạy happy case) |
 | **Q&A** | Đang chờ Q&A / confirm từ PM hoặc Mediba — không chạy |
 | **Retest** | Có bug, đang chờ fix — sẽ chạy lại (thành OK / NG) khi bạn yêu cầu retest |
 
-Lý do của BLOCKED / CNT / Q&A / Retest ghi vào cột Notes.
+Lý do của BLOCKED / In progress / Q&A / CNT / Retest ghi vào cột Notes và cột Reason của test report. Với file theo template
+testcase của công ty, cột Result ghi giá trị của template (OK / NG / QA / Block / NT / 対象外, retest NG→OK / NG→NG — mục 7).
 
 - Status được ghi ở cả **cấp testcase** và **cấp từng step**, kèm actual result và lý do lỗi.
 - Playwright thao tác xong **không đồng nghĩa PASS** — phải có bước kiểm tra expected result.
@@ -443,6 +464,11 @@ node F:/Vietlink/agent/Agent-AI-test/windows/skills/playwright-runtest-evidences
 ```bash
 # Xem testcase được đọc ra như thế nào (kiểm tra file trước khi chạy)
 node F:/Vietlink/agent/Agent-AI-test/windows/skills/playwright-runtest-evidences/scripts/parse-testcases.js "<file testcase>"
+```
+
+```bash
+# Report final cho toàn bộ testcase của ticket (gộp mọi lần chạy + retest)
+node F:/Vietlink/agent/Agent-AI-test/windows/skills/playwright-runtest-evidences/scripts/final-report.js "<file testcase>"
 ```
 
 Mẫu script chạy test cho AI: `templates/run-template.js`.
