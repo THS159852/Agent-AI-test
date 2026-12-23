@@ -11,6 +11,7 @@ User request → qa-agent-router (Agent) → skills/<name>/SKILL.md → Output
 | Layer     | What                                | Where |
 |-----------|-------------------------------------|-------|
 | **Agent** | Intake, triage, route to skill (router only — not under `skills/`) | `agents/qa-agent-router.md` |
+| **Orchestrator** | Main-session agent: plans the request, splits it into tasks, runs them with skills in parallel sub-agents, cross-checks, merges one answer — start with `claude --agent qa-orchestrator` | `agents/qa-orchestrator.md` |
 | **Skill** | Do the work (testcase, plan, estimate, ...) | `skills/<name>/SKILL.md` |
 | **Guide** | Human docs (EN + VI)                 | `skills/<name>/GUIDE.md`, `GUIDE.vi.md` |
 
@@ -27,6 +28,7 @@ macos/                      ← macOS edition — start Claude Code here
 │   └── SKILL_CALL_EXAMPLES.md
 ├── agents/
 │   ├── qa-agent-router.md (+ .vi.md)
+│   ├── qa-orchestrator.md        ← claude --agent qa-orchestrator
 │   └── mcps/mcp-playwright-browser-check/
 │       ├── dist/server.mjs         ← prebuilt server (no npm install needed)
 │       ├── vendor/playwright-core/

@@ -11,6 +11,7 @@ User nhập yêu cầu → qa-agent-router (Agent) → skills/<tên>/SKILL.md �
 | Lớp     | Làm gì                           | Ở đâu |
 |---------|----------------------------------|------|
 | **Agent** | Nhận request, phân loại, chọn skill (router — chỉ trong `agents/`) | `agents/qa-agent-router.md` |
+| **Orchestrator** | Agent chạy ở session chính: tự lập kế hoạch, chia task cho các sub-agent + skill (song song khi được), check chéo, gộp 1 kết quả — mở bằng `claude --agent qa-orchestrator` | `agents/qa-orchestrator.md` |
 | **Skill** | Xử lý chuyên môn (testcase, plan, ...) | `skills/<tên>/SKILL.md` |
 | **Guide** | Tài liệu cho người (EN + VI)     | `skills/<tên>/GUIDE.vi.md` |
 
@@ -27,6 +28,7 @@ macos/                      ← bản macOS, mở Claude Code tại đây
 │   └── SKILL_CALL_EXAMPLES.md
 ├── agents/
 │   ├── qa-agent-router.md (+ .vi.md)
+│   ├── qa-orchestrator.md        ← claude --agent qa-orchestrator
 │   └── mcps/mcp-playwright-browser-check/
 │       ├── dist/server.mjs         ← server đã đóng gói (không cần npm install)
 │       ├── vendor/playwright-core/
