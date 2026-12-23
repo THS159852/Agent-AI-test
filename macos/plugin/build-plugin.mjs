@@ -1,4 +1,4 @@
-// Maintainer script: builds the Claude Code plugin "agent-ai-test-macos" (QA router + 2 MCP servers)
+// Maintainer script: builds the Claude Code plugin "agent-ai-test-macos" (QA router + QA orchestrator + 2 MCP servers)
 // from this macos/ edition. Skills are NOT included: they are already separate plugins on the account.
 //
 //   node plugin/build-plugin.mjs [outDir]     (default: <Agent-AI-test>/plugins-build/agent-ai-test-macos)
@@ -17,8 +17,8 @@ mkdirSync(path.join(out, "agents"), { recursive: true });
 
 writeFileSync(path.join(out, ".claude-plugin", "plugin.json"), JSON.stringify({
   name: "agent-ai-test-macos",
-  version: "1.0.1",
-  description: "QA agent router plus MCP servers for macOS: playwright-browser-check (prebuilt, uses installed Chrome, no npm install) and backlog-readonly (read-only Backlog). Skills are installed as separate plugins.",
+  version: "1.1.0",
+  description: "QA agent router and QA orchestrator (claude --agent qa-orchestrator) plus MCP servers for macOS: playwright-browser-check (prebuilt, uses installed Chrome, no npm install) and backlog-readonly (read-only Backlog). Skills are installed as separate plugins.",
 }, null, 2) + "\n");
 
 // MCP servers. Reports/auth sessions go to the home folder (the plugin folder is a cache replaced on update).
@@ -46,4 +46,12 @@ const router = readFileSync(path.join(edition, "agents", "qa-agent-router.md"), 
 const note = "\n> **Plugin install (macOS):** each skill is its own plugin. Where this file says `skills/<name>/SKILL.md`, load the skill `<name>` with the Skill tool (e.g. `testcase-generator`). MCP servers `playwright-browser-check` and `backlog-readonly` come with this plugin; browser-check reports are saved in `~/browser-check-reports/`.\n";
 const end = router.indexOf("\n---", 4) + 4; // after the frontmatter
 writeFileSync(path.join(out, "agents", "qa-agent-router.md"), router.slice(0, end) + "\n" + note + router.slice(end));
+// Orchestrator: main-session agent that splits a request into tasks run by skills in sub-agents.
+const orch = readFileSync(path.join(edition, "agents", "qa-orchestrator.md"), "utf8");
+const orchNote = "\n> **Plugin install (macOS):** start this agent with `claude --agent qa-orchestrator` (same command as Windows; the full name `agent-ai-test-macos:qa-orchestrator` also works). " +
+  "Skills come from the plugins on the claude.ai account (`playwright-runtest-evidences` holds playwright-runtest-evidences, " +
+  "playwright-mobile-evidences and testcase-generator). If the `qc-agent` sub-agent type does not exist on this machine, use a " +
+  "`general-purpose` sub-agent with the skills requirement-analyzer → scope-analyzer → estimate-planner instead.\n";
+const oEnd = orch.indexOf("\n---", 4) + 4; // after the frontmatter
+writeFileSync(path.join(out, "agents", "qa-orchestrator.md"), orch.slice(0, oEnd) + "\n" + orchNote + orch.slice(oEnd));
 console.log("Plugin built →", out);
