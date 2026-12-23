@@ -42,7 +42,7 @@ fs.mkdirSync(path.join(outDir, '.claude-plugin'), { recursive: true });
 fs.writeFileSync(path.join(outDir, '.claude-plugin', 'plugin.json'), JSON.stringify({
   name: NAME,
   version: pkg.version,
-  description: 'Run QA testcases (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) and collect evidences for UI, API, database (MySQL/PostgreSQL, read-only), AWS CLI, email and language checks — screenshots, videos, Excel evidence, Excel test report per run + final report of the ticket, Backlog bug reports for NG cases, rerun / resume, comparison with the previous run; plus playwright-mobile-evidences for Android / iOS phones and tablets, portrait and landscape. Works offline: needs only Node.js >= 18 and Chrome/Edge.',
+  description: 'Run QA testcases (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) and collect evidences for UI, API, DB (read-only), AWS CLI, email and language checks: screenshots, videos, Excel evidence, a test report per run and a final report, Backlog bug reports for NG cases, rerun / resume, comparison with the previous run. Includes playwright-mobile-evidences (Android / iOS, phone / tablet). Works offline with Node.js >= 18 and Chrome/Edge.',
 }, null, 2) + '\n', 'utf8');
 
 console.log(`Plugin built → ${outDir}`);
