@@ -524,6 +524,13 @@ node "<temp dir>/run-<name>.js"
 (command line wins; then `speed`; then env `RUNTEST_SPEED`; default 1.5). Range 0.5–3. The run prints
 `⏱️  Speed x1.25` — say the speed used in your report. At every speed the tested area stays highlighted.
 
+**Evidence pace (viewHold)** — actions may be fast, but what a viewer must SEE stays on screen for a fixed time that
+speed does not shorten: choosing data (`ev.selectData`, `ev.pickDate`, clicking an option / radio / checkbox /
+menu item) holds the chosen value highlighted ~1 s; switching a tab (`role="tab"`, tab list, tab class) holds the new
+tab content ~1.2 s; a new browser tab (`ev.newTab(() => ev.click(link))`, `ev.switchTab(i)`) is brought to front,
+fully loaded and held ~1.2 s. Use these helpers (not raw `page.selectOption` / `page.click`) so the hold applies.
+Change with `createRun({ viewHold: { tab: 1500, select: 1200, page: 1500 } })`; off in the script check.
+
 **Automatic retries (no action needed)** — a slow page must not become NG:
 | Why the case did not pass | What the runner does |
 | --- | --- |

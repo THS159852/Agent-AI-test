@@ -108,6 +108,9 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
 - **Tốc độ chạy:** mặc định x1.5. Muốn đổi thì ghi luôn trong prompt, ví dụ `chạy testcase ... speed: 1.25`
   (hoặc `speed: 1` = tốc độ cũ, `speed: 1.5`, "chạy chậm" = 1). Chạy tay: `node run_case.js --speed 1.25`.
   Đầu mỗi lần chạy có dòng `⏱️  Speed x1.25` để biết đang chạy tốc độ nào.
+- **Evidence xem kịp:** thao tác có thể nhanh, nhưng chọn data (select, ngày, option, radio, checkbox) giữ giá trị
+  đã chọn trên màn hình ~1 giây, chuyển tab giữ nội dung tab mới ~1,2 giây, mở tab trình duyệt mới cũng dừng ~1,2 giây —
+  không bị speed rút ngắn, để người xem video kịp thấy. Đổi bằng `viewHold: { tab: 1500, select: 1200 }`.
 - **Tự chạy lại khi timeout:** case NG vì timeout / không thấy phần tử sẽ tự chạy lại tới 5 lần (chậm hơn, chờ lâu hơn);
   pass ở lần sau → OK (ghi chú "Passed on attempt N"). Giá trị sai → chạy lại 1 lần để xác nhận. Vẫn NG sau 5 lần
   với script đúng → bug. Mỗi step lỗi lưu `diagnosis/step_NN_page.yml` (trang lúc lỗi) để phân biệt script sai / bug.

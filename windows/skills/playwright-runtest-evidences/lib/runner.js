@@ -1067,6 +1067,12 @@ class StepEvidence {
   /** Highlight (orange) → optional screenshot → click. Highlight is visible in the video. */
   async click(locator, { screenshot = false, label = 'click', clickOptions = {} } = {}) {
     this._langGuard('ev.click');
+    const kind = await locator.first().evaluate((e) => {
+      const role = (e.getAttribute('role') || '').toLowerCase(); const cls = String(e.className || '');
+      if (role === 'tab' || e.closest('[role="tablist"]') || /(^|[\s_-])(nav-link|tab|tabs__item|tab-item)([\s_-]|$)/i.test(cls)) return 'tab';
+      if (['option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'radio', 'treeitem'].includes(role) || e.tagName === 'OPTION' || e.closest('[role="listbox"],[role="menu"]') || (e.tagName === 'INPUT' && /^(radio|checkbox)$/i.test(e.type))) return 'select';
+      return '';
+    }).catch(() => '');
     const h = await hl.drawHighlight(locator, { color: hl.COLORS.click, label });
     await this.page.waitForTimeout(this.tc.highlightMs);
     if (screenshot) {
@@ -1079,6 +1085,46 @@ class StepEvidence {
     await hl.removeHighlight(h);
     // the click may load a page / data: wait until it settles before the next action or check
     if (this.tc.run.opts.waitForReady !== false) await waitPageReady(this.page, { maxMs: Math.round(8000 * (this.tc.timeoutScale || 1)), quietMs: 300, network: false });
+    if (kind === 'tab') await this._viewHold('tab', locator, `Tab: ${label}`);          // new tab content visible before the next action
+    else if (kind === 'select') await this._viewHold('select', locator, `Selected: ${label}`);
+  }
+
+  /**
+   * Evidence pace: switching a tab and choosing data may run fast, but the RESULT stays on screen long enough to be
+   * seen in the video (fixed time, not shortened by speed): viewHold { tab: 1200, select: 1000, page: 1200 } ms.
+   * Off in the script check (no video). createRun({ viewHold: { tab: 1500 } }) or viewHold: false.
+   */
+  async _viewHold(kind, locator, label) {
+    const cfg = this.tc.run.opts.viewHold;
+    if (this.tc.scriptCheck || cfg === false) return;
+    const ms = { tab: 1200, select: 1000, page: 1200, ...(cfg || {}) }[kind] || 0;
+    if (!ms) return;
+    const h = locator ? await hl.drawHighlight(locator, { color: hl.COLORS.input, label }).catch(() => null) : null;
+    await this.page.waitForTimeout(ms);
+    if (h) await hl.removeHighlight(h).catch(() => {});
+  }
+
+  /**
+   * Browser tab opened by an action (link with target=_blank, popup): returns the new page, brought to front, fully
+   * loaded and held on screen. const p2 = await ev.newTab(() => ev.click(link, { label: 'Open detail' }));
+   */
+  async newTab(action, { label = 'New tab' } = {}) {
+    const [p2] = await Promise.all([this.tc.context.waitForEvent('page', { timeout: Math.round(15000 * (this.tc.timeoutScale || 1)) }), action()]);
+    return this.switchTab(p2, { label });
+  }
+
+  /** Switch to another browser tab (page or index in the context): bring it to front, wait until ready, hold. */
+  async switchTab(target, { label = 'Tab' } = {}) {
+    const pages = this.tc.context.pages();
+    const p2 = typeof target === 'number' ? pages[target] : target;
+    if (!p2) throw new BlockedError(`switchTab: no tab ${target}`);
+    await p2.bringToFront().catch(() => {});
+    await p2.waitForLoadState('domcontentloaded').catch(() => {});
+    if (this.tc.run.opts.waitForReady !== false) await waitPageReady(p2, { maxMs: Math.round(15000 * (this.tc.timeoutScale || 1)) });
+    this.page = p2; this.tc.page = p2;
+    if (this.tc._watchPage) this.tc._watchPage(p2, label);
+    await this._viewHold('page', p2.locator('body'), label);
+    return p2;
   }
 
   /** Highlight (blue) → fill. */
@@ -1192,8 +1238,8 @@ class StepEvidence {
         throw new BlockedError(`Option "${option}" not found in ${label}. Available: ${opts}`);
       }
     }
-    await this.page.waitForTimeout(Math.min(400, this.tc.highlightMs));
     await hl.removeHighlight(h);
+    await this._viewHold('select', locator, `${label}: ${option}`);   // the chosen value stays on screen long enough to read in the video
     this._entered(`${label}: ${option}`);
     return chosen;
   }
@@ -1216,6 +1262,7 @@ class StepEvidence {
       : format.replace(/YYYY|MM|DD|HH|mm/g, (k) => parts[k]);
     await this.fill(locator, value, { label });
     await locator.first().press('Tab').catch(() => {});
+    await this._viewHold('select', locator, `${label}: ${value}`);
     this._entered(`${label}: ${value}`);
     return value;
   }
