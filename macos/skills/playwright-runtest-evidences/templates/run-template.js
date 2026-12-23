@@ -1,6 +1,9 @@
 /**
  * Execution script template — copy to a temp folder (NOT into the skill or the project),
- * replace the placeholders, then run:   node <temp>/run-<TC>.js
+ * replace the placeholders, then:
+ *   node <temp>/run-<TC>.js --script-check   1) trial run: fix every FIX SCRIPT / CHECK LOCATOR, re-run until all SCRIPT OK
+ *   node <temp>/run-<TC>.js                  2) real run (evidence, reports, script/run_case.js per case)
+ * Keep each case function self-contained (tc / ev / require / literals); shared code → scriptPrelude.
  *
  * One tc.step() per testcase step. Every step that has an expected result MUST record
  * at least one check (ev.expect* / ev.verify / ev.record) — otherwise it is reported as
@@ -17,7 +20,9 @@ const { createRun } = require(path.join('__SKILL_DIR__', 'lib'));   // e.g. F:/V
     analysisFile: '__ANALYSIS_MD__',                // pre-execution analysis (optional) → report/pre-execution-analysis.md
     browser: { name: 'chromium', headless: false, slowMo: 50 },
     video: true,                                    // one video per testcase
-    highlightMs: 700,                               // how long click highlights stay visible before the click
+    speed: 1.5,                                     // 1 = old pace, 1.25 a bit slower; highlights stay visible (≥ 350 ms)
+    scriptCheck: process.argv.includes('--script-check'), // trial run before the real run (SKILL.md 5o)
+    // only: ['TC1897_003'],                        // re-run the trial for the cases you fixed
     db: 'stg',                                      // DB profile name (user fills ~/.playwright-runtest-evidences/db-stg.env)
     aws: { profile: undefined, region: 'ap-northeast-1' }, // role assumed by the user before the run
   });

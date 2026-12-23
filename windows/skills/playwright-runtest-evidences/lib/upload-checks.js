@@ -58,6 +58,7 @@ module.exports = function install({ StepEvidence, hl, BlockedError, Verification
    * (open dialog, click Save…). reset(file): bring the form back between files (default: reload the page).
    */
   S.checkUploads = async function checkUploads(input, files, { accepted, rejected, observe, before, after, reset, timeout = 8000, label = 'Upload' } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     const results = [];
     const pick = (x, f) => (typeof x === 'function' ? x(f) : x);
     const acceptAttr = await input.first().getAttribute('accept').catch(() => null);

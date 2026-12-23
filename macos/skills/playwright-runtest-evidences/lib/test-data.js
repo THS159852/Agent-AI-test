@@ -52,4 +52,65 @@ function tagTestValue(value, info = {}, suffix = DEFAULT_SUFFIX) {
   return patternOk(info.pattern, out) ? out : v;
 }
 
-module.exports = { tagTestValue, DEFAULT_SUFFIX };
+// ---- Length test data -------------------------------------------------------------------------------------------
+// Length / boundary checks (max-1, max, max+1, very long text) use grammatically correct English sentences, never one
+// character repeated ("aaaa…"), so the screenshot shows real-looking text and wrapping. Japanese or other languages:
+// pass your own sentences (opts.sentences) when the prompt asks for them.
+const LENGTH_SENTENCES = [
+  'This is VL Test data for the length check.',
+  'The customer asked us to deliver the order before the weekend.',
+  'Our team reviewed the request and confirmed the delivery schedule.',
+  'Please contact the support desk if you have any further questions.',
+  'The new product will be available in all stores next month.',
+  'We would like to thank you for your patience and understanding.',
+  'The meeting has been moved to Thursday afternoon at three o\'clock.',
+  'All participants should bring a copy of the signed agreement.',
+  'The report includes a short summary of the results for this quarter.',
+  'Several users mentioned that the search page loads quickly now.',
+];
+// Short complete sentences (3 to 22 characters) used to land on the exact length.
+const SHORT_SENTENCES = ['Hi.', 'Yes.', 'Okay.', 'Do it.', 'Thanks.', 'See you.', 'All done.', 'Thank you.', 'Looks good.',
+  'Please wait.', 'See you soon.', 'That is right.', 'It looks great.', 'Have a nice day.', 'We will call you.',
+  'The form is ready.', 'Everything is fine.', 'Please call us back.', 'The data was updated.', 'We received your note.'];
+
+/** Distinct sentences from pool joined by single spaces, exactly len characters, fewest sentences (0/1 knapsack). */
+function exactSentences(len, pool) {
+  const from = new Array(len + 2).fill(null); from[0] = { n: 0 };
+  pool.forEach((sen, idx) => {
+    const w = sen.length + 1;                          // sentence + the space before it
+    for (let k = len + 1; k >= w; k--) {
+      if (from[k - w] && (!from[k] || from[k - w].n + 1 < from[k].n)) from[k] = { n: from[k - w].n + 1, prev: k - w, idx };
+    }
+  });
+  if (!from[len + 1]) return null;                     // len + 1: the first sentence has no space before it
+  const used = []; for (let k = len + 1; k > 0; k = from[k].prev) used.push(from[k].idx);
+  return used.sort((x, y) => x - y).map((j) => pool[j]).join(' ');   // pool order: marker sentence, long, then short
+}
+
+/**
+ * English text of exactly n characters, made only of complete, grammatically correct sentences (the first one carries
+ * the "VL Test" marker).   lengthText(100)  lengthText(256)  lengthText(5001)
+ * opts: { sentences } your own sentence list (e.g. Japanese when the prompt asks); cut at n characters.
+ */
+function lengthText(n, opts = {}) {
+  n = Math.max(0, Math.floor(Number(n) || 0));
+  if (Array.isArray(opts.sentences) && opts.sentences.length) {
+    const one = opts.sentences.join(' ');
+    return one.concat(' ', one).repeat(Math.ceil(n / Math.max(1, one.length)) + 1).slice(0, n);
+  }
+  if (n === 0) return '';
+  if (n === 1) return 'I';
+  if (n === 2) return 'OK';
+  // long sentences in turn while more than ~250 characters are left, then an exact mix of distinct sentences
+  let out = ''; let i = 0;
+  if (n >= LENGTH_SENTENCES[0].length + 4) { out = LENGTH_SENTENCES[0]; i = 1; }   // marker sentence first when it fits
+  while (n - out.length > 250) { out += (out ? ' ' : '') + LENGTH_SENTENCES[i % LENGTH_SENTENCES.length]; i++; }
+  const rest = n - out.length - (out ? 1 : 0);
+  const start = i % LENGTH_SENTENCES.length;
+  const pool = [...LENGTH_SENTENCES.slice(start), ...LENGTH_SENTENCES.slice(0, start), ...SHORT_SENTENCES]
+    .filter((x) => !(i <= LENGTH_SENTENCES.length && x === LENGTH_SENTENCES[0]));
+  const tail = exactSentences(rest, pool);
+  return out ? `${out} ${tail}` : tail;
+}
+
+module.exports = { tagTestValue, DEFAULT_SUFFIX, lengthText, LENGTH_SENTENCES };

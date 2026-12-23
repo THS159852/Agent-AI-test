@@ -17,7 +17,7 @@ const hl = require('./highlight');
 const { writeCaseEvidenceReport, writeAllReports } = require('./reporters');
 const { loadPlaywright } = require('./deps');
 const { promptBasicAuth, isLocal, probe } = require('./basic-auth');
-const { tagTestValue, DEFAULT_SUFFIX } = require('./test-data');
+const { tagTestValue, DEFAULT_SUFFIX, lengthText } = require('./test-data');
 const { EncoderHost, ScreencastRecorder } = require('./screencast-recorder');
 const hist = require('./run-history');
 const { installMask } = require('./mask');
@@ -61,8 +61,39 @@ function classifyError(err) {
   return STATUS.FAIL;
 }
 
+/** Exceptions that point at the test SCRIPT, not the app: 'script' (code error) or 'locator' (element not found / ambiguous). */
+function scriptProblem(err) {
+  if (!err || err.name === 'VerificationError' || err.name === 'BlockedError') return null;
+  const m = String(err.message || err);
+  if (/^(TypeError|ReferenceError|SyntaxError|RangeError)$/.test(err.name) || /is not a function|is not defined|Cannot read propert|Unknown engine|not a valid selector|Unexpected token/i.test(m)) return 'script';
+  if (/strict mode violation|waiting for (locator|getBy|selector)|locator\.\w+: Timeout|Timeout \d+ms exceeded/i.test(m)) return 'locator';
+  return null;
+}
+
+/**
+ * Wait until the page is really ready before testing: load event, network quiet, no visible spinner / loading mask /
+ * skeleton, web fonts loaded, and the DOM stops changing for quietMs. Never throws; gives up after maxMs.
+ */
+async function waitPageReady(page, { maxMs = 15000, quietMs = 400, network = true } = {}) {
+  const t0 = Date.now(); const left = () => Math.max(300, maxMs - (Date.now() - t0));
+  await page.waitForLoadState('load', { timeout: left() }).catch(() => {});
+  if (network) await page.waitForLoadState('networkidle', { timeout: Math.min(5000, left()) }).catch(() => {});
+  await page.evaluate(async ({ quiet, max }) => {
+    const BUSY = '[aria-busy="true"], .spinner, .loader, .loading-mask, .loading-overlay, .skeleton, .MuiCircularProgress-root, .MuiSkeleton-root, .ant-spin-spinning, .el-loading-mask, .v-progress-circular, .nprogress-busy, [class*="spinner" i], [class*="skeleton" i]';
+    const shown = (e) => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e); return r.width > 0 && r.height > 0 && st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0; };
+    const busy = () => [...document.querySelectorAll(BUSY)].some(shown);
+    if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2000))]);
+    let last = Date.now();
+    const mo = new MutationObserver((list) => { if (list.some((m) => !(m.target && m.target.id && String(m.target.id).startsWith('__pw_ev_')))) last = Date.now(); });
+    mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    const end = Date.now() + max;
+    while (Date.now() < end) { if (Date.now() - last >= quiet && !busy()) break; await new Promise((r) => setTimeout(r, 100)); }
+    mo.disconnect();
+  }, { quiet: quietMs, max: left() }).catch(() => {});
+}
+
 function shortError(err) {
-  const m = String((err && err.message) || err || '').split('\n').filter((l) => l.trim() && !/^\s*at /.test(l));
+  const m = String((err && err.message) || err || '').replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l) => l.trim() && !/^\s*at /.test(l));
   return m.slice(0, 3).join(' ').replace(/\s+/g, ' ').slice(0, 400);
 }
 
@@ -85,6 +116,11 @@ class Run {
       this.opts = opts = { ...opts, retest: opts.retest === true ? true : [...(Array.isArray(opts.retest) ? opts.retest : []), ...this.rerunIds] };
       console.log(`🔁 Retest of the NG testcases of ${prev.name}: ${[...this.rerunIds].join(', ') || '(none)'}`);
     }
+    // node <script> --resume  (e.g. <result>/script/run_all.js --resume after a crash / closed window / no tokens left)
+    if (!opts.resume && process.argv.includes('--resume')) {
+      const m = path.resolve(process.argv[1] || '').match(/^(.*[\\/]result_runtest_[^\\/]+)[\\/]script[\\/]run_all\.js$/);
+      opts.resume = m ? m[1] : true;
+    }
     // resume: continue an interrupted run in its own result folder
     if (opts.resume) {
       const prev = hist.resolveRunDir(parsed.file, opts.resume, { completeOnly: false });
@@ -92,9 +128,28 @@ class Run {
       this.resumeFrom = prev.name;
       opts.resultDir = prev.dir;
     }
+    // Trial run of the script (createRun({ scriptCheck: true })): fast, headless, no video / reports, results in the OS
+    // temp folder — only to find script errors (bad locator, code error) and fix them BEFORE the real run.
+    this.scriptCheck = !!opts.scriptCheck;
+    if (this.scriptCheck) {
+      this.opts = opts = { ...opts, video: false, bugReports: false, testReport: false, compare: false, testcaseSuggestions: false,
+        evidenceExcel: false, apiCollections: false, overlayMs: 0, speed: opts.speed || 3,
+        browser: { ...(opts.browser || {}), headless: opts.browser && opts.browser.headless !== undefined ? opts.browser.headless : true } };
+      const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+      opts.resultDir = opts.resultDir || path.join(require('os').tmpdir(), 'runtest-script-check', `${path.basename(parsed.file).replace(/[^\w.-]+/g, '_')}_${stamp}`);
+      fs.mkdirSync(opts.resultDir, { recursive: true });
+    }
+    // createRun({ speed }) — 1 = old pace; default 1.5 (pauses / highlight time ÷ 1.5, highlight still ≥ 350 ms)
+    // speed: --speed 1.25 on the command line > createRun({ speed }) > RUNTEST_SPEED env > 1.5
+    const argv = process.argv; const ai = argv.findIndex((a) => a === '--speed' || a.startsWith('--speed='));
+    const cliSpeed = ai < 0 ? undefined : (argv[ai].includes('=') ? argv[ai].split('=')[1] : argv[ai + 1]);
+    this.speed = Math.min(3, Math.max(0.5, Number(String(cliSpeed || '').replace(/^x/i, '')) || Number(opts.speed) || Number(process.env.RUNTEST_SPEED) || 1.5));
+    if (!opts.scriptCheck) console.log(`⏱️  Speed x${this.speed}${this.speed === 1.5 && !cliSpeed && !opts.speed ? ' (default)' : ''}`);
     this.dir = opts.resultDir || makeResultDir(parsed.file);
     this.reportDir = path.join(this.dir, 'report');
     this.evidenceDir = path.join(this.dir, 'evidences');
+    if (this.scriptCheck) fs.mkdirSync(this.reportDir, { recursive: true });
+    else { fs.mkdirSync(this.reportDir, { recursive: true }); require('./resume-note').keepRunScript(this); }
     this.seq = 0;
     this.results = new Map(); // id -> case result
     this.browser = null;
@@ -104,6 +159,12 @@ class Run {
       const st = hist.loadState(this.dir) || { cases: [] };
       this.issues = Array.isArray(st.issues) && !st.summary ? [...st.issues] : []; this.gaps = Array.isArray(st.gaps) ? [...st.gaps] : []; // recorded before the stop (results.json has them as collected lists)
       for (const r of st.cases || []) if (['PASS', 'FAIL', 'BLOCKED', 'SKIPPED', 'QA', 'RETEST'].includes(r.status) || (r.executed === false && r.status === 'NOT RUN' && r.reason !== 'Not executed in this run')) this.results.set(r.id, r);
+      // redo: cases whose SCRIPT was fixed after the run — run again in the same folder, the old result is replaced
+      this.redo = new Map();
+      for (const id of Array.isArray(opts.redo) ? opts.redo : []) {
+        const was = this.results.get(id);
+        if (was) { this.redo.set(id, was); this.results.delete(id); }
+      }
       this.resumedIds = new Set(this.results.keys());
       this.seq = Math.max(0, st.seq || 0, ...[...this.results.values()].map((r) => r.seq || 0));
       if (st.run && st.run.startedAt) this.startedAt = st.run.startedAt;
@@ -136,7 +197,7 @@ class Run {
     const b = this.opts.browser || {};
     const name = b.name || 'chromium';
     const type = pw[name];
-    const base = { headless: b.headless !== undefined ? b.headless : false, slowMo: b.slowMo || 0, ...(b.launchOptions || {}) };
+    const base = { headless: b.headless !== undefined ? b.headless : false, slowMo: b.slowMo ? Math.round(b.slowMo / this.speed) : 0, ...(b.launchOptions || {}) };
     const explicit = base.channel || base.executablePath || name !== 'chromium';
     const candidates = explicit ? [base] : [base, { ...base, channel: 'chrome' }, { ...base, channel: 'msedge' }];
     const errors = [];
@@ -231,6 +292,7 @@ class Run {
     }
     const context = await browser.newContext(baseOptions);
     const page = await context.newPage();
+    if (this.scriptCheck) context.setDefaultTimeout(Number(this.opts.scriptCheckTimeout) || 8000);   // trial run: a wrong locator fails fast
     let recorder = null;
     if (videoOn && this.videoMode === 'screencast') {
       if (!this.encoderHost) this.encoderHost = new EncoderHost(this.browserType, this.launchOptions);
@@ -256,6 +318,7 @@ class Run {
    */
   skip(idOrCase, reason = 'Not run in this run', { as = STATUS.NOT_RUN, note, keep = true } = {}) {
     const c = this.findCase(idOrCase);
+    if (Array.isArray(this.opts.only) && this.opts.only.length && !this.opts.only.includes(c.id)) return null;   // createRun({ only: [ids] })
     if (keep && this._keepPrevious(c)) return;
     const r = this.baseResult(c, as, reason);
     r.executed = false;
@@ -341,8 +404,45 @@ class Run {
    *            bug: { function, summary, platform } }
    * With devices (mobile / tablet) the testcase runs once per device × orientation (own context, video, sub-folder).
    */
+  /** Trial run result: which cases need a script fix before the real run. Writes script-check.json in the temp folder. */
+  async _finishScriptCheck() {
+    const rows = [];
+    for (const r of this.results.values()) {
+      if (!r || r.executed === false) continue;            // skipped by the Status column / error-message scope
+      const errs = [...(r.scriptErrors || [])];
+      for (const st of r.steps || []) if (/no check recorded/i.test(st.reason || '')) errs.push({ step: st.no, kind: 'script', error: 'step has no check: add ev.expect* / ev.screenshot with the expected result' });
+      const verdict = errs.some((e) => e.kind === 'script') ? 'FIX SCRIPT'
+        : errs.length ? 'CHECK LOCATOR'            // element not found / ambiguous: fix the locator, or a real app issue
+          : r.status === STATUS.BLOCKED ? 'BLOCKED' : 'SCRIPT OK';
+      const row = { id: r.id, verdict, status: r.status, reason: r.reason || '', scriptErrors: errs };
+      // the saved run_case.js must work on its own too (catches variables from outside the case function)
+      if (verdict === 'SCRIPT OK' && r.caseScriptPath && this.opts.verifyCaseScripts !== false) {
+        const ba = this._basicAuthCreds || (this.opts.basicAuth && typeof this.opts.basicAuth === 'object' ? this.opts.basicAuth : (this._basicAuthDone ? false : undefined));
+        const v = await require('./case-script').verifyCaseScript(r.caseScriptPath, { basicAuth: ba });
+        row.caseScript = v.ok ? 'OK' : 'FAILS ON ITS OWN';
+        if (!v.ok) { row.verdict = 'FIX SCRIPT'; row.scriptErrors = [{ step: 'run_case.js', kind: 'script', error: `saved script fails when run on its own (use only tc / ev / require / scriptPrelude inside the case): ${v.output.replace(/\s+/g, ' ').slice(0, 300)}` }]; }
+      }
+      rows.push(row);
+    }
+    const file = path.join(this.dir, 'script-check.json');
+    fs.writeFileSync(file, JSON.stringify({ testcaseFile: this.testcaseFile, at: nowIso(), cases: rows }, null, 2));
+    if (this.browser) await this.browser.close().catch(() => {});
+    if (this.renderCtx) await this.renderCtx.close().catch(() => {});
+    if (this.encoderHost) await this.encoderHost.close();
+    const bad = rows.filter((x) => x.verdict !== 'SCRIPT OK');
+    console.log('\n================ SCRIPT CHECK (trial run, no evidence kept) ================');
+    for (const x of rows) {
+      console.log(`   ${x.verdict === 'SCRIPT OK' ? '✅' : x.verdict === 'BLOCKED' ? '⛔' : '🔧'} ${x.id}: ${x.verdict}${x.status === STATUS.FAIL && !x.scriptErrors.length ? ' (script ran; app result NG: ' + x.reason + ')' : ''}`);
+      for (const e of x.scriptErrors) console.log(`        step ${e.step} · ${e.kind}: ${e.error}`);
+      if (x.verdict === 'BLOCKED' && x.reason) console.log(`        ${x.reason}`);
+    }
+    console.log(`Script OK ${rows.length - bad.length}/${rows.length}${bad.length ? ` — fix: ${bad.filter((x) => x.verdict !== 'BLOCKED').map((x) => x.id).join(', ') || '-'}` : ''}\n📄 ${file}`);
+    return { scriptCheck: true, dir: this.dir, file, cases: rows, ok: bad.every((x) => x.verdict === 'BLOCKED') };
+  }
+
   async case(idOrCase, fn, options = {}) {
     const c = this.findCase(idOrCase);
+    if (Array.isArray(this.opts.only) && this.opts.only.length && !this.opts.only.includes(c.id)) return null;   // createRun({ only: [ids] })
     if (this.resumedIds && this.resumedIds.has(c.id)) {
       const done = this.results.get(c.id);
       console.log(`↪️  ${c.id} already done in ${this.resumeFrom} (${done.status}) — kept`);
@@ -358,10 +458,19 @@ class Run {
       this.skip(c.id, 'Error-message testcase - not in a happy-case run (runs in full regression or when asked)');
       return this.results.get(c.id);
     }
-    const seq = ++this.seq;
-    const folder = `case_${pad2(seq)}_${safeName(c.id)}`;
+    const redoOf = this.redo && this.redo.get(c.id);
+    const seq = redoOf && redoOf.seq ? redoOf.seq : ++this.seq;
+    const folder = redoOf && redoOf.evidenceFolder ? path.basename(redoOf.evidenceFolder) : `case_${pad2(seq)}_${safeName(c.id)}`;
     const dir = path.join(this.evidenceDir, folder);
     fs.mkdirSync(dir, { recursive: true });
+    if (redoOf) {
+      // evidence of the broken script is not a test result: kept aside in attempts/before_script_fix/ (nothing deleted)
+      const aside = path.join(dir, 'attempts', 'before_script_fix');
+      fs.mkdirSync(aside, { recursive: true });
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (!['script', 'attempts'].includes(e.name)) fs.renameSync(path.join(dir, e.name), path.join(aside, e.name));
+      if (redoOf.bugReport) (this.staleBugReports = this.staleBugReports || []).push(redoOf.bugReport);
+      console.log(`🛠️  ${c.id}: script fixed → run again in ${folder}`);
+    }
     const r = this.baseResult(c, STATUS.NOT_RUN);
     if (st.reason) r.notes.push(st.reason);
     if (this.rerunIds || st.retest) { r.retest = true; if (this.rerunIds) r.notes.push(`Retest of an NG testcase of ${this.rerunFrom}`); }
@@ -373,7 +482,7 @@ class Run {
     console.log(`\n▶️  [${seq}] ${c.id} — ${c.title}`);
     const devices = this._devices(o);
     if (!devices.length) {
-      await this._execute(c, r, fn, o, dir, folder, null);
+      await this._executeWithRetry(c, r, fn, o, dir, folder, null);
     } else {
       const subs = [];
       for (const d of devices) {
@@ -382,7 +491,7 @@ class Run {
         sub.seq = seq;
         const sd = path.join(dir, d.slug);
         fs.mkdirSync(sd, { recursive: true });
-        await this._execute(c, sub, fn, o, sd, folder, d);
+        await this._executeWithRetry(c, sub, fn, o, sd, folder, d);
         this._finalizeCase(sub);
         console.log(`   ${sub.status === STATUS.PASS ? '✅' : sub.status === STATUS.FAIL ? '❌' : '⛔'} ${d.label}: ${lb(sub.status)}${sub.reason ? ' — ' + sub.reason : ''}`);
         subs.push({ device: d, r: sub });
@@ -399,6 +508,14 @@ class Run {
         if (b) { r.bugReport = path.relative(path.dirname(this.testcaseFile), b.txt).split(path.sep).join('/'); this.bugs.push({ id: c.id, ...b }); console.log(`   🐞 Bug report: ${r.bugReport}`); }
       } catch (e) { r.notes.push(`Bug report not written: ${shortError(e)}`); }
     }
+    // script/run_case.js — the code of this testcase, runnable by hand (only when the script itself ran without errors)
+    if (this.opts.caseScripts !== false && !(r.scriptErrors || []).length && typeof fn === 'function') {
+      try {
+        const f = require('./case-script').writeCaseScript(this, c, fn, options, dir);
+        r.caseScript = path.relative(dir, f).split(path.sep).join('/'); r.caseScriptPath = f;
+        if (!this.scriptCheck) console.log(`   🧾 Script: ${r.evidenceFolder}/${r.caseScript}`);
+      } catch (e) { r.notes.push(`Case script not saved: ${shortError(e)}`); }
+    }
     writeCaseEvidenceReport(path.join(dir, 'evidence-report.md'), r);
     hist.saveState(this);
     const icon = { PASS: '✅', FAIL: '❌', BLOCKED: '⛔', 'IN PROGRESS': '⏳', 'NOT RUN': '⚪', SKIPPED: '⚪' }[r.status] || '';
@@ -407,6 +524,83 @@ class Run {
   }
 
   /** One execution of the testcase: own context + video in dir (device = mobile / tablet profile, or null for PC). */
+  /**
+   * Why a case did not pass: 'script' (code error in the test script — never a product bug), 'timeout' (element / state not
+   * reached in time, element not found, network hiccup — may be slowness), 'assertion' (the page answered but the value
+   * differs), or null (passed / blocked on purpose).
+   */
+  _failureKind(r) {
+    const errs = r.scriptErrors || [];
+    if (errs.some((e) => e.kind === 'script')) return 'script';
+    if (r.status !== STATUS.FAIL && r.status !== STATUS.BLOCKED) return null;
+    const text = [r.reason, r.setupError && r.setupError.reason, ...(r.steps || []).filter((x) => x.status === STATUS.FAIL || x.status === STATUS.BLOCKED)
+      .map((x) => `${x.reason} ${x.actual || ''} ${(x.checks || []).filter((k) => !k.ok).map((k) => `${k.detail || ''} ${k.actual || ''}`).join(' ')}`)].join(' ');
+    if (r.status === STATUS.BLOCKED) return /net::ERR_(TIMED_OUT|CONNECTION_RESET|NETWORK_CHANGED)|ECONNRESET|socket hang up|Timeout \d+ms exceeded/i.test(text) ? 'timeout' : null;
+    if (errs.length || /timeout|timed out|exceeded|not visible|element not found|not found|waiting for|did not appear|not attached|detached|intercepts pointer events|not displayed|no error message shown|no message appeared/i.test(text)) return 'timeout';
+    return 'assertion';
+  }
+
+  /**
+   * Runs the case; when it fails because of a timeout it runs again (up to retries.timeout attempts, default 5), each
+   * time at normal pace with longer waits; a value that differs is confirmed once more (retries.fail, default 2).
+   * A code error in the script is not retried and is never reported as a product bug (BLOCKED "Script error").
+   * Earlier attempts are kept in attempts/attempt_N/.
+   */
+  async _executeWithRetry(c, r, fn, o, dir, folder, device) {
+    const rt = { timeout: 5, fail: 2, ...(typeof this.opts.retries === 'number' ? { timeout: this.opts.retries, fail: Math.min(2, this.opts.retries) } : this.opts.retries || {}), ...(o.retries || {}) };
+    if (this.scriptCheck) { rt.timeout = 1; rt.fail = 1; }
+    const keep = { seq: r.seq, evidenceFolder: r.evidenceFolder, startedAt: r.startedAt, notes: [...(r.notes || [])], retest: r.retest };
+    const history = []; let attempt = 0; let kind = null;
+    for (;;) {
+      attempt++;
+      if (attempt > 1) {
+        const old = path.join(dir, 'attempts', `attempt_${attempt - 1}`);
+        fs.mkdirSync(old, { recursive: true });
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isFile() || e.name === 'diagnosis') fs.renameSync(path.join(dir, e.name), path.join(old, e.name));
+        for (const k of Object.keys(r)) delete r[k];
+        Object.assign(r, this.baseResult(c, STATUS.NOT_RUN), keep, { notes: [...keep.notes] });
+      }
+      this._attempt = attempt;
+      await this._execute(c, r, fn, o, dir, folder, device);
+      this._finalizeCase(r);
+      kind = this._failureKind(r);
+      if (!kind || kind === 'script') break;
+      const max = kind === 'timeout' ? rt.timeout : rt.fail;
+      history.push({ attempt, status: r.status, kind, reason: r.reason });
+      if (attempt >= max) break;
+      console.log(`   🔁 ${kind === 'timeout' ? 'Timeout / element not reached' : 'Value differs'} → attempt ${attempt + 1}/${max} (normal pace, waits x${(1 + attempt * 0.5).toFixed(1)})`);
+    }
+    this._attempt = 1;
+    r.attempts = attempt; r.failureKind = kind || null;
+    if (attempt > 1) r.attemptHistory = history;
+    if (kind === 'script') {
+      // the failing step becomes BLOCKED "Script error" (so _finalizeCase keeps it; no bug report is written)
+      r.scriptError = true;
+      for (const e of r.scriptErrors.filter((x) => x.kind === 'script')) {
+        const st = (r.steps || []).find((x) => x.no === e.step);
+        if (st) { st.status = STATUS.BLOCKED; st.reason = `Script error (not a product bug) - fix the test script: ${e.error}`; }
+        else if (r.setupError) { r.setupError.status = STATUS.BLOCKED; r.setupError.reason = `Script error (not a product bug) - fix the test script: ${e.error}`; }
+      }
+      this._finalizeCase(r);
+    } else if (!kind && attempt > 1) {
+      r.notes.push(`Passed on attempt ${attempt} of ${attempt} (attempt 1: ${history[0].reason.slice(0, 150)}) - slowness, not a bug`);
+    }
+    if (r.status === STATUS.FAIL && (kind === 'assertion' || kind === 'timeout')) {
+      // Notes column + reports: say clearly WHY this is NG, so nobody takes it for a script problem
+      const st = (r.steps || []).find((x) => x.status === STATUS.FAIL) || {};
+      const k = (st.checks || []).find((x) => !x.ok) || {};
+      const exp = k.description || st.expected || '';
+      const act = String(k.actual || k.detail || st.actual || '').slice(0, 200);
+      r.note = kind === 'assertion'
+        ? `NG - product issue, not a script error: the page loaded fully, the element was found and the check ran (${attempt} attempt${attempt > 1 ? 's' : ''}, same result). Step ${st.no || '?'} expected: ${exp}. Actual: ${act}.`
+        : `NG - not reached in ${attempt} attempt${attempt > 1 ? 's' : ''} (page fully loaded, waits up to x${(1 + (attempt - 1) * 0.5).toFixed(1)}): Step ${st.no || '?'} ${exp}. Actual: ${act}. Script checked against the page (diagnosis/).`;
+      r.notes.push(r.note);
+    }
+    if (kind && kind !== 'script' && attempt > 1 && r.status !== STATUS.FAIL) {
+      r.notes.push(`Same result in ${attempt} attempts (normal pace, waits up to x${(1 + (attempt - 1) * 0.5).toFixed(1)})${kind === 'timeout' ? ' - check the locator in diagnosis/ before reporting a bug' : ''}`);
+    }
+  }
+
   async _execute(c, r, fn, o, dir, folder, device) {
     const videoOn = o.video !== false && this.opts.video !== false;
     const devOpts = device ? device.contextOptions : {};
@@ -428,8 +622,12 @@ class Run {
         await context.addInitScript(hl.captionInitScript(), device ? `${folder} • ${device.label}` : `${folder}`);
       }
       await installMask(page, this.opts);
-      tc = new CaseRun(this, c, r, { dir, folder, page, context, highlightMs: o.highlightMs || this.opts.highlightMs || 700 });
+      const att = this._attempt || 1; const pace = att > 1 ? Math.min(this.speed, 1) : this.speed;   // retries run at normal pace
+      if (att > 1) context.setDefaultTimeout(Math.round(30000 * (1 + (att - 1) * 0.5)));
+      tc = new CaseRun(this, c, r, { dir, folder, page, context, highlightMs: o.highlightMs || this.opts.highlightMs || Math.max(350, Math.round(700 / pace)) });
+      tc.attempt = att; tc.timeoutScale = 1 + (att - 1) * 0.5; tc.speed = pace;
       tc.basicAuth = basicAuth;
+      tc.scriptCheck = this.scriptCheck;
       tc.device = device;
       tc._watchPage(page, 'main');
       await fn(tc);
@@ -437,6 +635,8 @@ class Run {
       // Error outside a step = setup / precondition problem → BLOCKED (unless a verification failed)
       const st = err && err.name === 'VerificationError' ? STATUS.FAIL : STATUS.BLOCKED;
       r.setupError = { status: st, reason: shortError(err) };
+      const sp = scriptProblem(err);
+      if (sp) (r.scriptErrors = r.scriptErrors || []).push({ step: 'setup', kind: sp, error: shortError(err) });
       if (page) await this._failShot(page, dir, r, 'setup_fail').catch(() => {});
       console.log(`   ⚠️  ${st}: ${shortError(err)}`);
     } finally {
@@ -446,6 +646,7 @@ class Run {
         try { if (await recorder.stop(path.join(dir, vName))) r.video = vName; } catch (e) { r.notes.push(`Video not saved: ${shortError(e)}`); }
       }
       try { video = page && page.video(); } catch (_) { video = null; }
+      if (tc && tc.scriptErrors) r.scriptErrors = [...(r.scriptErrors || []), ...tc.scriptErrors];
       if (tc && tc.pageIssues && tc.pageIssues.length) r.pageIssues = tc.pageIssues.map(({ at, ...i }) => i).slice(0, 50);
       if (tc && tc.extraContexts) for (const x of tc.extraContexts) await x.close().catch(() => {});
       if (context) await context.close().catch(() => {});
@@ -494,10 +695,14 @@ class Run {
 
   /** Close browser, mark untouched cases In progress (not tested yet) and write every report. */
   async finish(extra = {}) {
+    if (this.scriptCheck) return this._finishScriptCheck();
     for (const c of this.parsed.cases) {
+      if (Array.isArray(this.opts.only) && this.opts.only.length && !this.opts.only.includes(c.id)) continue;
       if (!this.results.has(c.id) && !this._keepPrevious(c)) this.results.set(c.id, this.baseResult(c, STATUS.IN_PROGRESS, 'Not tested yet - not reached in this run'));
     }
-    const ordered = this.parsed.cases.map((c) => this.results.get(c.id));
+    this.scriptFixNeeded = [...this.results.values()].filter((r) => r && r.scriptError).map((r) => r.id);
+    const only = Array.isArray(this.opts.only) && this.opts.only.length ? new Set(this.opts.only) : null;
+    const ordered = this.parsed.cases.filter((c) => !only || only.has(c.id)).map((c) => this.results.get(c.id));
     // retest run: the status each retested case had before (template export writes NG→OK / NG→NG)
     if (this.rerunPrev) ordered.forEach((r) => { const was = r && !r.keptFrom && this.rerunPrev.get(r.id); if (was) r.prevStatus = was.status; });
     // compare with the previous run of the same testcase file (statuses + screenshots); the pixel diff runs in the browser
@@ -569,7 +774,10 @@ class Run {
     files.forEach((f) => console.log(`   📄 ${path.relative(this.dir, f)}`));
     if (comparison) console.log(`🔎 vs ${comparison.previous}: new ${lb('FAIL')} ${comparison.newFail.length} | fixed ${comparison.fixed.length} | still ${lb('FAIL')} ${comparison.stillFail.length}${visual ? ` | screens changed ${visual.changed.length}/${visual.compared}` : ''}`);
     data.bugs.forEach((b) => console.log(`🐞 ${b.id} → ${b.file}`));
-    return { dir: this.dir, summary: s, files };
+    if (this.scriptFixNeeded.length) console.log(`🛠️  SCRIPT FIX NEEDED (not a test result): ${this.scriptFixNeeded.join(', ')} → fix the script, then run again with createRun({ resume: '${path.basename(this.dir)}', redo: ${JSON.stringify(this.scriptFixNeeded)} })`);
+    if ((this.staleBugReports || []).length) console.log(`⚠️  Bug report(s) written with the broken script (ask the user before deleting): ${this.staleBugReports.join(', ')}`);
+    require('./resume-note').writeResume(this, { complete: !this.scriptFixNeeded.length });
+    return { dir: this.dir, summary: s, files, scriptFixNeeded: this.scriptFixNeeded, staleBugReports: this.staleBugReports || [] };
   }
 }
 
@@ -591,6 +799,7 @@ class CaseRun {
     this.run = run; this.case = c; this.result = r;
     this.id = c.id; this.dir = ctx.dir; this.folder = ctx.folder;
     this.page = ctx.page; this.context = ctx.context; this.highlightMs = ctx.highlightMs;
+    this.speed = run.speed || 1;
     this.startedAtMs = Date.now();
     this.halted = false; // set after a FAIL/BLOCKED step → remaining steps NOT RUN
   }
@@ -637,6 +846,8 @@ class CaseRun {
       if (!s.actual) s.actual = s.checks.map((k) => (k.actual ? `${k.description}: ${k.actual}` : k.description)).join('\n');
     } catch (err) {
       s.status = classifyError(err);
+      const sp = scriptProblem(err);
+      if (sp) (this.scriptErrors = this.scriptErrors || []).push({ step: s.no, kind: sp, error: shortError(err) });
       s.reason = err.name === 'VerificationError' || err.name === 'BlockedError' ? err.message : `${s.status === STATUS.BLOCKED ? 'Environment/execution error' : 'Action failed'}: ${shortError(err)}`;
       if (!s.actual) {
         s.actual = err.name === 'VerificationError' && s.checks.length
@@ -654,6 +865,14 @@ class CaseRun {
       await hl.clearHighlights(this.page);
     }
     try { if (!s.url) s.url = this.page.url(); } catch (_) { /* page closed */ }
+    if (s.status === STATUS.FAIL || s.status === STATUS.BLOCKED) {
+      // what the page looked like (accessibility tree) — to tell a wrong locator from a real bug
+      try {
+        const snap = await this.page.locator('body').ariaSnapshot({ timeout: 5000 });
+        fs.mkdirSync(path.join(this.dir, 'diagnosis'), { recursive: true });
+        fs.writeFileSync(path.join(this.dir, 'diagnosis', `step_${pad2(s.no)}_page.yml`), `# ${s.status} - ${s.reason}\n# URL: ${s.url || ''}\n${snap}`.slice(0, 300000));
+      } catch (_) { /* page closed */ }
+    }
     console.log(`   • Step ${s.no}: ${lb(s.status)}${s.reason ? ' — ' + s.reason : ''}`);
     return s;
   }
@@ -687,11 +906,16 @@ class StepEvidence {
   /** Navigate (relative URLs use baseURL). */
   async goto(url, opts = {}) {
     try {
-      return await this.page.goto(url, { waitUntil: 'domcontentloaded', ...opts });
+      const res = await this.page.goto(url, { waitUntil: 'domcontentloaded', ...opts });
+      if (this.tc.run.opts.waitForReady !== false) await waitPageReady(this.page, { maxMs: Math.round(15000 * (this.tc.timeoutScale || 1)) });   // whole DOM loaded before testing
+      return res;
     } catch (e) {
       throw new BlockedError(`Cannot open ${url}: ${shortError(e)}`);
     }
   }
+
+  /** Wait until the page is fully loaded and stable (called automatically after goto and click). */
+  async waitForReady({ maxMs = 15000, quietMs = 400 } = {}) { await waitPageReady(this.page, { maxMs: Math.round(maxMs * (this.tc.timeoutScale || 1)), quietMs }); }
 
   /** Highlight (orange) → optional screenshot → click. Highlight is visible in the video. */
   async click(locator, { screenshot = false, label = 'click', clickOptions = {} } = {}) {
@@ -703,8 +927,10 @@ class StepEvidence {
       this._record(file, `Click: ${label}`);
     }
     await locator.first().click(clickOptions);
-    await this.page.waitForTimeout(250);
+    await this.page.waitForTimeout(Math.round(250 / this.tc.speed));
     await hl.removeHighlight(h);
+    // the click may load a page / data: wait until it settles before the next action or check
+    if (this.tc.run.opts.waitForReady !== false) await waitPageReady(this.page, { maxMs: Math.round(8000 * (this.tc.timeoutScale || 1)), quietMs: 300, network: false });
   }
 
   /** Highlight (blue) → fill. */
@@ -781,6 +1007,23 @@ class StepEvidence {
     await this.fill(locator, typed, { label });
     this._entered(`${label}: ${typed}`);
     return typed;
+  }
+
+  /**
+   * Length / boundary check of a text field: types grammatically correct English sentences of exactly `length`
+   * characters (never one character repeated), with the "VL Test" marker, then takes a screenshot with the field
+   * outlined and records how many characters the field kept (maxlength may cut max+1).
+   *   const kept = await ev.fillLength(page.getByLabel('Title'), 101, { label: 'Title (max 100)' });   // → 100 if cut
+   * opts: { label, sentences } — sentences: your own list (e.g. Japanese) when the prompt asks for another language.
+   * Returns the number of characters in the field after typing.
+   */
+  async fillLength(locator, length, { label = 'input', sentences, screenshot = true } = {}) {
+    const text = lengthText(length, { sentences });
+    await this.fill(locator, text, { label: `${label}: ${length} chars` });
+    const kept = await locator.first().evaluate((e) => ('value' in e ? e.value : e.textContent || '').length).catch(() => -1);
+    this._entered(`${label}: ${length} characters typed (English sentences)${kept >= 0 && kept !== length ? `, field kept ${kept}` : ''}`);
+    if (screenshot) await this.screenshot(`${label}: ${length} characters typed${kept >= 0 ? `, field holds ${kept}` : ''}`, { highlight: locator, targetLabel: `${label} · ${kept >= 0 ? kept : length} chars` });
+    return kept;
   }
 
   /**
@@ -932,6 +1175,7 @@ class StepEvidence {
   }
 
   async expectVisible(locator, description, { timeout = 10000, screenshot = true, shape = 'rect' } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     let ok = true; let detail = '';
     try { await locator.first().waitFor({ state: 'visible', timeout }); } catch (e) { ok = false; detail = 'element not visible'; }
     if (screenshot || !ok) await this.screenshot(`${ok ? 'Verified' : 'FAILED'}: ${description}`, ok ? { highlight: locator, shape } : {}).catch(() => {});
@@ -939,6 +1183,7 @@ class StepEvidence {
   }
 
   async expectHidden(locator, description, { timeout = 10000, screenshot = true } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     let ok = true;
     try { await locator.first().waitFor({ state: 'hidden', timeout }); } catch (_) { ok = false; }
     if (screenshot || !ok) await this.screenshot(`${ok ? 'Verified' : 'FAILED'}: ${description}`, ok ? {} : { highlight: locator, color: hl.COLORS.fail }).catch(() => {});
@@ -947,6 +1192,7 @@ class StepEvidence {
 
   /** text: string (contains) or RegExp. */
   async expectText(locator, text, description, { timeout = 10000, screenshot = true, exact = false } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     const deadline = Date.now() + timeout; let actual = ''; let ok = false;
     while (Date.now() < deadline) {
       try { actual = ((await locator.first().innerText({ timeout: 1000 })) || '').trim(); } catch (_) { actual = ''; }
@@ -958,7 +1204,37 @@ class StepEvidence {
     this._check(description || `Text "${text}"`, ok, `"${actual.slice(0, 200)}"`);
   }
 
+/**
+   * Toast / snackbar / flash message that appears after an action and disappears quickly. Starts watching BEFORE the
+   * action, so a short toast is never missed; screenshot is taken the moment it shows (outlined).
+   *   await ev.expectToast(() => ev.click(page.getByRole('button', { name: 'Save' })), 'Name changed successfully');
+   * opts: { locator } (default: role alert/status + common toast classes), exact, timeout (10 s), description.
+   * Failed: the actual text of every toast that appeared is recorded (wrong text ≠ no toast).
+   */
+  async expectToast(action, text, { locator, exact = false, timeout = 10000, description } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));
+    const loc = locator || this.page.locator('[role="alert"], [role="status"], [aria-live="assertive"], [aria-live="polite"], .toast, .Toastify__toast, .ant-message-notice, .ant-notification-notice, .el-message, .el-notification, .v-snack, .MuiSnackbar-root, .MuiAlert-root, .swal2-popup, .notyf__toast, [class*="toast" i], [class*="snackbar" i], [class*="flash" i]');
+    const match = (t) => (text instanceof RegExp ? text.test(t) : exact ? t === String(text) : t.includes(String(text)));
+    const seen = new Set(); let stop = false; let hit = null;
+    const watch = (async () => {
+      const end = Date.now() + timeout;
+      while (!stop && Date.now() < end) {
+        const texts = await loc.evaluateAll((els) => els.filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed').map((e) => (e.innerText || '').trim()).filter(Boolean)).catch(() => []);
+        for (const t of texts) { seen.add(t); if (!hit && match(t)) hit = t; }
+        if (hit) {   // outline + screenshot right away, before it fades
+          await this.screenshot(`Verified: ${description || `toast "${text}"`}`, { highlight: loc.filter({ hasText: text instanceof RegExp ? text : String(text) }).first() }).catch(() => {});
+          return;
+        }
+        await this.page.waitForTimeout(80);
+      }
+    })();
+    try { await action(); } finally { await watch.catch(() => {}); stop = true; }
+    if (!hit) await this.screenshot(`FAILED: ${description || `toast "${text}"`}`, { color: hl.COLORS.fail }).catch(() => {});
+    this._check(description || `Message "${text}" is shown`, !!hit, hit ? `"${hit.slice(0, 200)}"` : (seen.size ? `other message(s): ${[...seen].map((t) => `"${t.slice(0, 120)}"`).join(', ')}` : 'no message appeared'));
+  }
+
   async expectUrl(pattern, description, { timeout = 10000, screenshot = true } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     let ok = true;
     try { await this.page.waitForURL(pattern, { timeout }); } catch (_) { ok = false; }
     if (screenshot || !ok) await this.screenshot(`${ok ? 'Verified' : 'FAILED'}: ${description}`).catch(() => {});
@@ -967,6 +1243,7 @@ class StepEvidence {
 
   /** Image is visible AND actually loaded (naturalWidth > 0). Highlighted with a green outline/circle. */
   async expectImageLoaded(locator, description, { timeout = 10000, shape = 'rect' } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     let ok = false; let actual = '';
     try {
       await locator.first().waitFor({ state: 'visible', timeout });
@@ -985,6 +1262,7 @@ class StepEvidence {
   }
 
   async expectCount(locator, n, description, { timeout = 10000, screenshot = true } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     const deadline = Date.now() + timeout; let c = -1;
     while (Date.now() < deadline) { c = await locator.count(); if (c === n) break; await this.page.waitForTimeout(250); }
     if (screenshot || c !== n) await this.screenshot(`${c === n ? 'Verified' : 'FAILED'}: ${description}`).catch(() => {});
@@ -1078,6 +1356,7 @@ class StepEvidence {
    * match: URL substring, glob ("** /api/orders*"), RegExp or (request) => boolean.
    */
   async captureApi(match, action, { method, expect = [], label, timeout = 20000, overlayMs } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     let call;
     try { call = await backend.api.captureApi(this.page, match, action, { method, timeout }); } catch (e) {
       if (/Timeout/i.test(e.message)) {

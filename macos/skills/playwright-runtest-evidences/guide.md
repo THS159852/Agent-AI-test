@@ -102,6 +102,32 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
   | Số, số điện thoại, ngày, mã có định dạng | giá trị hợp lệ, không thêm chữ (ô không nhận chữ) |
 
   Ô đăng nhập và ô tìm dữ liệu có sẵn không thêm VL Test.
+- **Test độ dài (max-1, max, max+1, text rất dài):** nhập **câu văn tiếng Anh đúng ngữ pháp, đúng n ký tự**
+  (`ev.fillLength`), không lặp 1 ký tự kiểu "aaaa…". Ảnh evidence khoanh ô đang test kèm số ký tự, report ghi ô giữ
+  lại bao nhiêu ký tự (ô có maxlength sẽ cắt max+1). Cần test tiếng Nhật thì ghi trong prompt.
+- **Tốc độ chạy:** mặc định x1.5. Muốn đổi thì ghi luôn trong prompt, ví dụ `chạy testcase ... speed: 1.25`
+  (hoặc `speed: 1` = tốc độ cũ, `speed: 1.5`, "chạy chậm" = 1). Chạy tay: `node run_case.js --speed 1.25`.
+  Đầu mỗi lần chạy có dòng `⏱️  Speed x1.25` để biết đang chạy tốc độ nào.
+- **Tự chạy lại khi timeout:** case NG vì timeout / không thấy phần tử sẽ tự chạy lại tới 5 lần (chậm hơn, chờ lâu hơn);
+  pass ở lần sau → OK (ghi chú "Passed on attempt N"). Giá trị sai → chạy lại 1 lần để xác nhận. Vẫn NG sau 5 lần
+  với script đúng → bug. Mỗi step lỗi lưu `diagnosis/step_NN_page.yml` (trang lúc lỗi) để phân biệt script sai / bug.
+- **Chờ trang load hết mới test:** sau khi mở trang và sau mỗi click, tự chờ trang load xong (load, network xong,
+  không còn spinner / loading / skeleton, font đã load, DOM không còn thay đổi) rồi mới thao tác / kiểm tra.
+- **NG do app sai ghi rõ lý do:** cột Notes và các report ghi "NG - product issue, not a script error: ... expected ...
+  Actual ..." để không ai hiểu nhầm là lỗi test.
+- **Bị dừng giữa chừng (tắt nhầm, lỗi, hết token):** mỗi lần chạy có `RESUME.md` trong folder kết quả (case nào xong,
+  case nào chưa, ghi chú của AI, lệnh chạy tiếp) và bản copy script `script/run_all.js`. Mở session mới và gõ
+  "chạy tiếp" — AI chỉ đọc RESUME.md (không đọc lại dữ liệu cũ) rồi chạy `node "<folder kết quả>/script/run_all.js" --resume`:
+  case đã xong giữ nguyên, chỉ chạy case còn lại. Tự chạy tay cũng được bằng đúng lệnh đó.
+- **Lỗi script không lên report:** lỗi code / locator sai thì AI tự sửa script và chạy lại đúng case đó trong cùng
+  folder kết quả (`resume` + `redo`), report chỉ còn kết quả thật. Toast hiện nhanh: `ev.expectToast`.
+  Highlight vùng đang click / nhập / kiểm tra vẫn hiện trong video và trong ảnh để người xem biết đang check vùng nào.
+- **Chạy thử script trước khi chạy thật:** AI chạy thử nhanh (headless, không lưu evidence) để tìm lỗi script (sai
+  locator, lỗi code, step chưa có check), tự sửa và chạy thử lại tới khi script chạy được, xong mới chạy testcase thật.
+  Chạy thật mà script lỗi → tự sửa và chạy lại case đó tới khi chạy được. Script đúng mà app sai → NG (bug).
+- **Script của từng case:** sau khi chạy, mỗi folder `evidences/case_XX_<ID>/` có `script/run_case.js`. Mở bằng IDE
+  (VS Code: F5) hoặc chạy `node run_case.js` là chạy lại đúng case đó; `--script-check` để chạy thử, `--headed` để
+  xem browser. File này đã được chạy thử độc lập lúc tạo; không chứa mật khẩu / token (Basic Auth hỏi trong browser).
 - **Selectbox / chọn ngày:** chọn đúng giá trị testcase yêu cầu (không chọn ngẫu nhiên).
 - **Form nhiều block:** điền **đủ mọi block** và mọi field bắt buộc (kể cả field testcase không nhắc) để form hợp lệ.
 - **Button:** mỗi màn hình được kiểm tra **tất cả button** (hiển thị, nhãn, bật/tắt) kèm ảnh khoanh từng button; button

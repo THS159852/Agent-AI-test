@@ -120,6 +120,7 @@ function writeSummaryMd(file, data) {
     L.push('', `## ${lb('FAIL')} / BLOCKED details`, '');
     bad.forEach((c) => {
       L.push(`### ${ICON[c.status]} ${c.id} — ${lb(c.status)}`, '', `- Reason: ${c.reason}`);
+      if (c.status === 'FAIL' && c.note && c.note !== c.reason) L.push(`- Note: ${c.note}`);
       c.steps.filter((x) => ['FAIL', 'BLOCKED'].includes(x.status)).forEach((x) => L.push(`- Step ${x.no}: expected "${x.expected}" → actual "${x.actual}"`));
       L.push('');
     });
@@ -144,6 +145,7 @@ function writeHtml(file, data) {
     return `<details class="case" data-status="${c.status === 'SKIPPED' ? 'NOT RUN' : c.status}"><summary><span class="b" style="background:#${COLOR[c.status]}">${lb(c.status)}</span>
       <b>${i + 1}. ${esc(c.id)}</b> — ${esc(c.title)} <span class="muted">${c.evidenceFolder ? esc(c.evidenceFolder) : ''} ${dur(c.durationMs)}</span></summary>
       ${c.reason ? `<p class="why"><b>Reason:</b> ${esc(c.reason)}</p>` : ''}
+      ${c.status === 'FAIL' && c.note && c.note !== c.reason ? `<p class="why"><b>Note:</b> ${esc(c.note)}</p>` : ''}
       ${c.preconditions ? `<p><b>Preconditions:</b> ${esc(c.preconditions)}</p>` : ''}
       <table><thead><tr><th>Step</th><th>Action</th><th>Expected</th><th>Actual</th><th>Status</th><th>Evidence</th><th>Time</th></tr></thead><tbody>${steps}</tbody></table>
       ${other}${video}${c.evidenceFolder ? `<p><a href="${esc(enc(base + 'evidence-report.md'))}">evidence-report.md</a></p>` : ''}</details>`;
@@ -182,7 +184,7 @@ const RESULT_COLS = ['Execution Status', 'Actual Result', 'Notes', 'Evidence', '
 const NOTES_RE = /^(notes?|remarks?|comments?|memo|備考|メモ|コメント|ghi ?chú|chú ?thích|nhận ?xét)$/i;
 const NOTE_STATUSES = ['BLOCKED', 'IN PROGRESS', 'NOT RUN', 'SKIPPED', 'QA', 'RETEST'];
 function withNote(old, c) {
-  if (!NOTE_STATUSES.includes(c.status)) return old;
+  if (!NOTE_STATUSES.includes(c.status) && !(c.status === 'FAIL' && c.note)) return old;   // NG: the confirmed reason (product issue)
   const prev = String(old == null ? '' : old).trim();
   const real = c.note !== undefined ? c.note : c.reason; // real reason told by PM / dev / the user
   if (real) return prev.includes(real) ? prev : (prev ? `${prev}\n[${lb(c.status)}] ${real}` : `[${lb(c.status)}] ${real}`);
@@ -191,7 +193,7 @@ function withNote(old, c) {
 const resultCols = (hasNotes) => (hasNotes ? RESULT_COLS.filter((h) => h !== 'Notes') : RESULT_COLS);
 const resultVals = (c, hasNotes) => { const v = resultValues(c); return hasNotes ? v.filter((x, k) => k !== 2) : v; };
 const evidenceRef = (c) => (c.evidenceFolder ? `${c.evidenceFolder}/` : '');
-const resultValues = (c) => [lb(c.status), c.actual || '', c.reason || '', evidenceRef(c), c.startedAt || c.endedAt || ''];
+const resultValues = (c) => [lb(c.status), c.actual || '', (c.status === 'FAIL' && c.note) || c.reason || '', evidenceRef(c), c.startedAt || c.endedAt || ''];
 
 // Company testcase template (header row with Result + Re-test result columns): the results go into its own columns with
 // its own values (OK / NG / QA / Block / NT / 対象外, retest NG→OK / NG→NG) instead of extra columns.
@@ -341,6 +343,7 @@ function exportMd(out, data) {
     if (c.testData) L.push(`- **Test data:** ${c.testData.replace(/\n/g, '; ')}`);
     L.push(`- **Actual Result:** ${(c.actual || '-').replace(/\n/g, '; ')}`);
     if (c.reason) L.push(`- **Failure/Block Reason:** ${c.reason}`);
+    if (c.status === 'FAIL' && c.note && c.note !== c.reason) L.push(`- **Note:** ${c.note}`);
     if (c.evidenceFolder) L.push(`- **Evidence:** [${c.evidenceFolder}](../${enc(c.evidenceFolder)}/evidence-report.md)${c.video ? ` · video \`${c.video}\`` : ''}`);
     L.push(`- **Executed At:** ${c.startedAt || '-'}`, '');
     if (c.steps.length) {

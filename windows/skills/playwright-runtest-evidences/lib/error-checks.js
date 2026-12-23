@@ -39,6 +39,7 @@ module.exports = function install({ Run, StepEvidence, hl, BlockedError, Verific
    *     notSaved: async () => (await page.locator('tr', { hasText: 'VL Test' }).count()) === 0 });
    */
   S.expectErrorMessage = async function expectErrorMessage(message, { field, value, submit, errors, notSaved, timeout = 8000, description } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     const loc = field && field.first();
     if (loc && value !== undefined) {
       await loc.fill(String(value)).catch(async () => { await loc.evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }, String(value)); });
@@ -80,7 +81,7 @@ module.exports = function install({ Run, StepEvidence, hl, BlockedError, Verific
       let why = c.why || '';
       if (kind === 'missing' && body) { delete body[field]; why = why || `"${field}" missing`; }
       else if (kind === 'wrongType' && body) { body[field] = typeof body[field] === 'number' ? 'not a number VL Test' : 12345; why = why || `"${field}" wrong type`; }
-      else if (kind === 'tooLong' && body) { body[field] = 'Long text VL Test '.repeat(Math.ceil((Number(n) + 1) / 18)).slice(0, Number(n) + 1); why = why || `"${field}" longer than ${n}`; }
+      else if (kind === 'tooLong' && body) { body[field] = require('./test-data').lengthText(Number(n) + 1); why = why || `"${field}" longer than ${n}`; }
       else if (kind === 'noAuth') { for (const k of Object.keys(spec.headers || {})) if (/authorization|token|cookie|api[-_]?key/i.test(k)) delete spec.headers[k]; why = why || 'no authentication'; }
       else if (kind === 'empty') { spec.json = {}; why = why || 'empty body'; }
       if (c.spec) Object.assign(spec, c.spec);

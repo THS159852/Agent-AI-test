@@ -81,6 +81,7 @@ module.exports = function install({ CaseRun, StepEvidence, backend, hl, BlockedE
    *     search: { input: page.getByPlaceholder('Search'), value: 'Spring campaign VL Test' } });
    */
   S.expectListItem = async function expectListItem(list, match, { columns = {}, row: rowSelector, search, timeout = 15000, description } = {}) {
+    timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
     if (search && search.input) {
       await this.fill(search.input, search.value || String(match), { label: 'Search' });
       await search.input.press('Enter').catch(() => {});

@@ -225,6 +225,50 @@ Script rules:
   this conversation. Use parameters (`?` for MySQL, `$1` for PostgreSQL) instead of concatenating values.
 - A DB/AWS/API problem that prevents checking (cannot connect, no credentials, SQL error) → BLOCKED automatically.
   A check that runs and does not match → FAIL.
+- **Each case function is self-contained**: inside `run.case(id, async (tc) => { … })` use only `tc`, `ev`, `require()`
+  and literal values. Shared constants / helper functions go in `createRun({ scriptPrelude: '<code text>' })`. Reason:
+  the code of every case is saved as `script/run_case.js` (below) and must run on its own.
+
+### 5o. Script check BEFORE the real run (mandatory) — fix script errors first
+
+Never find script errors during the real run. Before step 6, run the same script as a **trial run**:
+```bash
+node "<temp dir>/run-<name>.js" --script-check      # the script passes createRun({ scriptCheck: process.argv.includes('--script-check') })
+```
+Trial run = headless, fast (speed 3), no video / reports / bug reports, a wrong locator fails after 8 s, results in the
+OS temp folder (nothing next to the testcase file). It prints one verdict per testcase and writes `script-check.json`:
+
+| Verdict | Meaning | What you do |
+| --- | --- | --- |
+| `SCRIPT OK` | script ran; the saved `run_case.js` also ran on its own | nothing (an NG here is an app result, not a script error) |
+| `FIX SCRIPT` | code error (TypeError, undefined variable, bad selector), a step with no check, or `run_case.js` fails on its own | fix the script |
+| `CHECK LOCATOR` | element not found / several matches | open the page (snapshot / screenshot) and fix the locator; only a real missing element stays for the real run |
+| `BLOCKED` | environment / account / data problem | not a script error: report it, keep it for the real run |
+
+Fix and **re-run the trial for the failed cases only** (`createRun({ only: ['TC_ID', …] })` or `--script-check` with
+`only`), **automatically, again and again until every case is `SCRIPT OK`** (or `BLOCKED` by the environment), without
+asking the user. Only then do the real run (step 6). A check that fails because the APP behaves wrongly is not a
+script error: the script is correct (the element is found, the check runs, the value differs) → it stays for the real
+run, where it becomes NG. Use the page (`diagnosis/`, snapshot, screenshot) to tell the two apart before each fix.
+Steps that must happen only once (real email to a person, payment, one-time code) can check `tc.scriptCheck` and skip
+that action in the trial run.
+
+The whole rule:
+| Situation | Result |
+| --- | --- |
+| Script error while writing the script (trial run) | fix the script, trial again — until it runs |
+| Script was right in the trial, but fails in the real run (page differs, timing, data) | fix the script automatically and `redo` those cases in the same folder — until it runs (6) |
+| Script right, app behaves wrongly | NG (after the automatic retries) → bug report |
+| Script wrong AND app wrong | rare (scripts are fixed until they run); still NG once the corrected script confirms it |
+
+### 5p. Saved script of each testcase (automatic)
+
+After a case runs without script errors, its code is saved as `evidences/case_XX_<ID>/script/run_case.js` (+
+`.vscode/launch.json`). The user can open it in an IDE and Run (F5), or in a terminal: `node run_case.js` (real run of
+that testcase only, new result folder next to the testcase file), `node run_case.js --script-check` (trial),
+`--headed` (show the browser). It finds the skill (repo / `~/.claude/skills` / plugin) and the testcase file by itself.
+No password, token or key is written in it: Basic Auth is asked in the browser, DB / AWS use the local profiles.
+In the trial run each saved script is also run on its own — `FIX SCRIPT` when it fails there. `createRun({ caseScripts: false })` turns this off.
 
 ### 5b. Incomplete or unclear steps — work them out from the page
 
@@ -245,6 +289,19 @@ stop and do not mark them BLOCKED just because the wording is short:
   (text "Customer feedback about delivery VL Test", email "john.smith.vltest@example.com", URL ".../vl-test";
   number/tel/date/pattern fields keep a valid plain value; maxlength respected). Use plain `ev.fill()` only for login
   credentials, search keys and values that must match existing data.
+- **Length / boundary tests** (max-1, max, max+1, very long text): `ev.fillLength(locator, n, { label })` types
+  **grammatically correct English sentences of exactly n characters** (first sentence carries VL Test) — never one
+  character repeated ("aaaa…") and never a single extra character pasted on. It outlines the field in the screenshot
+  with the length and records how many characters the field kept (maxlength cuts max+1 → check it). Japanese or
+  another language only when the prompt asks: `{ sentences: [...] }`. API: `tooLong:<field>:<n>` uses the same text.
+- **Test only a fully loaded page.** `ev.goto()` and `ev.click()` wait automatically until the page is ready: load
+  event, network quiet, no visible spinner / loading mask / skeleton, fonts loaded, DOM stable — before the next action
+  or check. After other actions that load data (typing in a search box, switching a tab by keyboard, scrolling an
+  infinite list) call `await ev.waitForReady()` before checking. Never check a page that is still loading.
+  `createRun({ waitForReady: false })` turns this off (only when a page never stops changing, e.g. a live ticker).
+- **Always show the area under test**: every click / input / check is outlined (`ev.click`, `ev.fill*`,
+  `ev.screenshot(label, { highlight })`, `ev.expect*`), so whoever reads the evidence sees which field or block was
+  checked. Never take a plain screenshot of a check without `highlight`.
 - **Select boxes and dates: choose exactly what the testcase says** (`ev.selectData()`, `ev.pickDate()` or click the
   option / calendar day). If the testcase does not say, choose the value that fits the scenario — never a random option.
 - **Fill every block/section of the form** with valid data — also the required fields the testcase does not mention —
@@ -433,14 +490,39 @@ Testing on Android / iOS phones and tablets, portrait and landscape, is the **pl
 node "<temp dir>/run-<name>.js"
 ```
 
-Then:
-1. Open `report/summary.md` and, for every FAIL, look at the screenshot (Read the PNG) and decide:
-   - Real product defect → keep FAIL.
-   - Script problem (wrong locator, timing) → fix the script and run again (a **new** result folder is created;
-     old folders are never overwritten. Ask the user before deleting an invalid run folder).
+**Speed** — the user can set it in the prompt: `speed: 1.25`, `speed: 1`, `speed: 1.5` (also "tốc độ x1.25",
+"chạy chậm" → 1, "chạy nhanh" → 2). Pass it as `createRun({ speed })` or `node run-<name>.js --speed 1.25`
+(command line wins; then `speed`; then env `RUNTEST_SPEED`; default 1.5). Range 0.5–3. The run prints
+`⏱️  Speed x1.25` — say the speed used in your report. At every speed the tested area stays highlighted.
+
+**Automatic retries (no action needed)** — a slow page must not become NG:
+| Why the case did not pass | What the runner does |
+| --- | --- |
+| Timeout / element not found / state not reached in time | runs the case again, **up to 5 attempts**, each at normal pace with longer waits (x1.5, x2 …). Passes later → OK + note "Passed on attempt N - slowness, not a bug" |
+| The page answered with a different value | runs once more to confirm (2 attempts) |
+| Code error in the script (TypeError, undefined function / variable, bad selector) | not retried; listed as **SCRIPT FIX NEEDED** — never a bug |
+Earlier attempts are kept in `evidences/case_XX/attempts/attempt_N/`; every failed / blocked step also saves the page
+structure in `diagnosis/step_NN_page.yml` (what was on the page) so a wrong locator is easy to tell from a real bug.
+`createRun({ retries: { timeout: 5, fail: 2 } })` changes the numbers. Toasts that disappear quickly: `ev.expectToast()`.
+
+Then — **fix script problems yourself, do not report them**:
+1. `run.finish()` prints `🛠️ SCRIPT FIX NEEDED: <ids>` (also `result.scriptFixNeeded`) → fix the script right away
+   and run those cases again **in the same result folder**: `createRun({ resume: '<result_runtest_…>', redo: [ids] })`.
+   The old evidence of the broken script is moved to `attempts/before_script_fix/`; the reports are rebuilt with the real
+   result. Repeat until no script error is left. Never show a script error to the user as a test result.
+2. For every FAIL, look at the screenshot (Read the PNG) **and `diagnosis/step_NN_page.yml`** and decide:
+   - The locator / wait / data of the script is wrong (element is there with another name, toast missed, state needs
+     a wait) → fix the script and `redo` those cases (same folder). Not a bug.
+   - The script is right and the result is the same in all attempts (5 for timeouts) → **real product defect**, keep FAIL.
+     The runner writes the reason in the **Notes** column and in every report, e.g. "NG - product issue, not a script
+     error: the page loaded fully, the element was found and the check ran (2 attempts, same result). Step 1 expected:
+     Status is Hidden. Actual: "Visible"." Keep it (rewrite it more clearly if needed, never remove it), so nobody
+     mistakes the NG for a test problem.
    - Environment problem → it must be BLOCKED (use `ev.block`).
-   - A script fix after a real FAIL produced a wrong bug report → tell the user which `bug/.../bug_N*` folder is
-     wrong and ask before deleting it.
+   - A bug report written before the script fix is listed as `⚠️ Bug report(s) written with the broken script` → tell
+     the user which `bug/.../bug_N*` folder is wrong and ask before deleting it.
+   - When several NG cases are checked (e.g. by sub-agents), group the real defects by root cause (one bug ticket per
+     cause) and rewrite the bug reports in clear English.
 2. For a step reported "not verified" that you verified by viewing the evidence, edit `report/results.json`
    (step `status`, `actual`, `reason: "Verified manually from step_0N.png"`), then rebuild every report:
    ```bash
@@ -454,6 +536,19 @@ Then:
   `bug_2_retest` (… `bug_N_retest`). `rerun: '<result folder>'` picks another run.
 - **Run interrupted** (closed, crashed, timed out) → `createRun({ resume: true })` (or `resume: '<result folder>'`):
   same result folder, testcases already OK / NG / BLOCKED / CNT / Q&A / Retest are kept, the others run, reports are rebuilt.
+- **Continue in a NEW session without reading old data again** (crash, window closed by mistake, tokens ran out):
+  - The runner keeps, after every testcase: `<result>/RESUME.md` (done / not done, reasons, the one command to continue,
+    agent notes), `<result>/script/run_all.js` (copy of the execution script) and the list of unfinished runs
+    `~/.playwright-runtest-evidences/active-runs.json`.
+  - At the start of a run request, and whenever the user says "chạy tiếp" / "continue" / "続けて": read
+    `active-runs.json`; for an unfinished run of this testcase file read **only its RESUME.md** (not results.json, not
+    screenshots, not the testcase file again) and run the command in it: `node "<result>/script/run_all.js" --resume`.
+    "chạy tiếp" means run it — no question. Then continue from the "Agent notes".
+  - **Keep RESUME.md useful**: after each decision that a new session would need (script fixed and why, NG triage
+    groups, cases waiting for the user, next step) append one short line under "## Agent notes". Never write
+    passwords / tokens there.
+  - Write the execution script with **absolute paths** (testcase file, skill lib, data files) so the copy in
+    `script/run_all.js` runs from anywhere.
 - Every run compares itself with the previous run of the same testcase file: `report/comparison.md` (new FAIL / fixed /
   still FAIL) and `report/visual-diff.md` + `visual-diff/` (screenshots that changed — informational, look at them and
   report unexpected UI changes). `compare: false` / `visualDiff: false` turn them off.
@@ -549,6 +644,7 @@ Testcases/
     └── evidences/
         ├── evidence-report.md              ← index of all evidence folders
         ├── case_01_TC1897_001/
+        │   ├── script/run_case.js          ← code of this testcase, runnable by hand (5p)
         │   ├── step_01.png
         │   ├── step_02.png, step_02_2.png
         │   ├── step_03.png + step_03_api.json      ← API evidence (image + full request/response)
@@ -577,7 +673,8 @@ Testcases not run (CNT / Q&A / Retest / BLOCKED from the status) and pre-blocked
 `createRun(opts)` — `testcaseFile` (required), `baseURL`, `environment`, `analysisFile` | `analysis` (markdown),
 `browser: { name: 'chromium'|'firefox'|'webkit', headless, slowMo, launchOptions }`, `contextOptions` (viewport, storageState, httpCredentials, locale…),
 `video` (default true), `videoMode` (`'auto'` default: Playwright video if ffmpeg exists, else Chrome screencast | `'native'` | `'screencast'`),
-`caption` (default true), `highlightMs` (default 700),
+`retries` (default `{ timeout: 5, fail: 2 }`), `redo` (with `resume`: cases whose script was fixed), `scriptCheck` (trial run, 5o), `only` (`['TC_ID']` — run these cases only), `caseScripts` (default true, 5p), `scriptPrelude` (shared code for saved scripts), `scriptCheckTimeout` (default 8000 ms),
+`caption` (default true), `speed` (default 1.5 = pauses ÷ 1.5; 1 = old pace, 1.25 = a little slower), `highlightMs` (default 700 ÷ speed, at least 350 ms),
 `testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000),
 `bugReports` (default true), `testReport` (default true), `resultFormat` (`'auto'` = template columns when the file is the company template, `'columns'` = always extra columns), `maskSecrets` (default true), `rerun` (`'failed'` \| result folder), `resume` (`true` \| result folder), `compare` / `visualDiff` (default true), `visualDiffThreshold` (default 0.002), `testcaseSuggestions` / `evidenceExcel` (default true), `mailUrl` (Mailpit / MailHog), `devices` / `orientations` (mobile / tablet — see playwright-mobile-evidences),
 `db` (default DB connection name for `ev.sql`), `aws: { profile, region }` (defaults for `ev.aws`), `overlayMs` (how long API/DB/AWS evidence stays on screen in the video, default 1500; 0 = no overlay).
@@ -595,6 +692,8 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 | `click(locator, { screenshot, label })` | orange highlight → (screenshot) → click |
 | `fill(locator, value, { mask })` | blue highlight → fill; `mask` hides the value in reports. Credentials, search keys |
 | `fillData(locator, value, { label })` | test data: fill with the **VL Test** marker in a valid form; returns the typed value |
+| `expectToast(action, text, { locator, exact, timeout })` | toast / snackbar: starts watching before the action, outlined screenshot the moment it shows; records the actual toast text when it differs |
+| `fillLength(locator, n, { label, sentences })` | length test: English sentences of exactly n characters, field outlined in the screenshot; returns the characters the field kept |
 | `selectData(locator, option, { label })` | native `<select>`: choose by label, then value; option missing → BLOCKED (lists options) |
 | `pickDate(locator, 'YYYY-MM-DD', { label, format })` | date/datetime-local/month input, or text field in `format` (default YYYY/MM/DD) |
 | `emptyRequiredFields(scope?)` | required fields still empty in all blocks → `[{ label, name }]` |

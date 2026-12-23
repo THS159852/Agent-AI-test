@@ -105,6 +105,29 @@ Blocked / CNT statuses, retest decisions). You may use sub-agents around it: one
 DOM / spec for the pre-execution analysis, and after the run a sub-agent checks the test report findings (missing /
 redundant cases) against the source. Results go next to the testcase file (skill rule).
 
+Order of a run (skill 5o + 6) — the user should only see real results:
+1. **Speed**: if the request says `speed: 1.25` / `speed: 1` / `speed: 1.5` (or "tốc độ x…", "chạy chậm") pass it to
+   `createRun({ speed })`; default 1.5. Say the speed used in the report.
+2. **Trial run** (`--script-check`) → fix every script error yourself, re-run the failed cases until every case runs (`SCRIPT OK`); an app that behaves wrongly is not a script error.
+3. **Real run.** Pages are tested only when fully loaded (automatic after goto / click; `ev.waitForReady()` after other
+   loading actions). Timeouts are retried automatically (up to 5 attempts, slower, longer waits); a different value is
+   confirmed once. Do not report a case as NG while retries can still decide it.
+4. **Script errors found in the real run** (`SCRIPT FIX NEEDED`, or a FAIL whose `diagnosis/step_NN_page.yml` shows the
+   locator / wait is wrong): fix the script yourself and run those cases again in the same folder
+   (`resume` + `redo`) — no marking, no question to the user, never shown as NG. Repeat until only real results remain.
+5. **NG triage**: to check many NG cases, start one sub-agent per group of cases with the screenshots +
+   `diagnosis/` files: real defect vs script problem, root cause groups (one bug ticket per cause), bug reports
+   rewritten in clear English. Script problems → back to step 4. A case NG in all attempts with a correct script = bug; its reason stays in
+   the Notes column ("NG - product issue, not a script error: …") so nobody mistakes it for a test problem.
+
+### Interrupted work (crash, window closed, tokens ran out)
+
+- Test runs: follow the skill (6b) — read `~/.playwright-runtest-evidences/active-runs.json` and only the run's
+  `RESUME.md`, then `node "<result>/script/run_all.js" --resume`. "chạy tiếp" / "continue" = do it, no question.
+- Any other long multi-task request: keep a short `qa-progress.md` next to the user's input (the plan table of section
+  2 with Done / Pending per task, output paths, decisions, next step), updated after each task. A new session reads only
+  that file and continues with the first pending task — never re-reads finished outputs unless a task needs them.
+
 ## 6. Merge and report
 
 1. Check every result: file exists, matches the request, no contradiction between sub-agents (if two disagree, check
