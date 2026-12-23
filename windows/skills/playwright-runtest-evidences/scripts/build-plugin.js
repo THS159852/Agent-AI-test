@@ -9,8 +9,10 @@
  * Layout produced:
  *   <outDir>/.claude-plugin/plugin.json
  *   <outDir>/skills/playwright-runtest-evidences/   ← copy of this skill (without node_modules)
+ *   <outDir>/skills/playwright-mobile-evidences/    ← companion skills (sibling folders), see COMPANIONS
+ *   <outDir>/skills/testcase-generator/
  *
- * Only <outDir>/skills/playwright-runtest-evidences is replaced; nothing else is deleted.
+ * Only these skill folders are replaced; nothing else is deleted.
  */
 const fs = require('fs');
 const path = require('path');
@@ -29,20 +31,22 @@ fs.rmSync(target, { recursive: true, force: true });
 fs.mkdirSync(target, { recursive: true });
 const SKIP = new Set(['node_modules', '.git', 'package-lock.json']);
 fs.cpSync(skillDir, target, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) });
-// companion skill: mobile / tablet edition (uses this skill's library from the sibling folder)
-const MOBILE = 'playwright-mobile-evidences';
-const mobileDir = path.join(skillDir, '..', MOBILE);
-if (fs.existsSync(path.join(mobileDir, 'SKILL.md'))) {
-  const mt = path.join(outDir, 'skills', MOBILE);
-  fs.rmSync(mt, { recursive: true, force: true });
-  fs.cpSync(mobileDir, mt, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) });
+// companion skills (sibling folders): the mobile / tablet edition and testcase-generator both use this skill's library
+// (ExcelJS, Playwright) from the sibling folder
+const COMPANIONS = ['playwright-mobile-evidences', 'testcase-generator'];
+for (const name of COMPANIONS) {
+  const dir = path.join(skillDir, '..', name);
+  if (!fs.existsSync(path.join(dir, 'SKILL.md'))) { console.warn(`(skipped ${name}: not found)`); continue; }
+  const t = path.join(outDir, 'skills', name);
+  fs.rmSync(t, { recursive: true, force: true });
+  fs.cpSync(dir, t, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) });
 }
 
 fs.mkdirSync(path.join(outDir, '.claude-plugin'), { recursive: true });
 fs.writeFileSync(path.join(outDir, '.claude-plugin', 'plugin.json'), JSON.stringify({
   name: NAME,
   version: pkg.version,
-  description: 'Run QA testcases (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) and collect evidences for UI, API, DB (read-only), AWS CLI, email and language checks: screenshots, videos, Excel evidence, a test report per run and a final report, Backlog bug reports for NG cases, rerun / resume, comparison with the previous run. Includes playwright-mobile-evidences (Android / iOS, phone / tablet). Works offline with Node.js >= 18 and Chrome/Edge.',
+  description: 'Run QA testcases (Excel, CSV, Markdown, JSON, Word, HTML, Backlog) with evidences for UI, API, DB (read-only), AWS CLI, email and language checks: screenshots, videos, test report per run, final report, Backlog bug reports, rerun / resume. Includes playwright-mobile-evidences (Android / iOS) and testcase-generator (FE / BE rules, coverage matrix, multi-model cross-check, Excel template export). Works offline with Node.js >= 18 and Chrome/Edge.',
 }, null, 2) + '\n', 'utf8');
 
 console.log(`Plugin built → ${outDir}`);
