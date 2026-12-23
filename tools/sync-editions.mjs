@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WIN = path.join(repo, "windows");
 const MAC = path.join(repo, "macos");
-const SYNC = ["skills/playwright-runtest-evidences", "skills/playwright-mobile-evidences", "skills/testcase-generator", "skills/qa-orchestrator", "agents/mcps/mcp-playwright-browser-check"];
+const SYNC = ["skills/playwright-runtest-evidences", "skills/playwright-mobile-evidences", "skills/testcase-generator", "skills/qa-orchestrator", "skills/qa-kit-inherit", "skills/qa-kit-update", "agents/mcps/mcp-playwright-browser-check"];
 const SKIP = new Set(["node_modules", ".git", "browser-check-reports", ".auth-sessions", "package-lock.json"]);
 const checkOnly = process.argv.includes("--check");
 

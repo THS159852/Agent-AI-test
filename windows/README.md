@@ -12,6 +12,7 @@ User request → qa-agent-router (Agent) → skills/<name>/SKILL.md → Output
 |-----------|-------------------------------------|-------|
 | **Agent** | Intake, triage, route to skill (router only — not under `skills/`) | `agents/qa-agent-router.md` |
 | **Orchestrator** | Main-session agent: plans the request, splits it into tasks, runs them with skills in parallel sub-agents, cross-checks, merges one answer — start with `claude --agent qa-orchestrator` | `agents/qa-orchestrator.md` |
+| **QA kit** | `/qa-kit-inherit`: copy every agent, skill, rule, doc and MCP entry of this repo into another project (Windows / macOS). `/qa-kit-update`: bring that project up to date later (keeps your edits, deletes nothing) | `skills/qa-kit-inherit`, `skills/qa-kit-update` |
 | **Skill** | Do the work (testcase, plan, estimate, ...) | `skills/<name>/SKILL.md` |
 | **Guide** | Human docs (EN + VI)                 | `skills/<name>/GUIDE.md`, `GUIDE.vi.md` |
 

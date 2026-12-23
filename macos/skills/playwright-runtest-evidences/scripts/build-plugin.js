@@ -33,7 +33,7 @@ const SKIP = new Set(['node_modules', '.git', 'package-lock.json']);
 fs.cpSync(skillDir, target, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) });
 // companion skills (sibling folders): the mobile / tablet edition and testcase-generator both use this skill's library
 // (ExcelJS, Playwright) from the sibling folder
-const COMPANIONS = ['playwright-mobile-evidences', 'testcase-generator', 'qa-orchestrator'];
+const COMPANIONS = ['playwright-mobile-evidences', 'testcase-generator', 'qa-orchestrator', 'qa-kit-inherit', 'qa-kit-update'];
 for (const name of COMPANIONS) {
   const dir = path.join(skillDir, '..', name);
   if (!fs.existsSync(path.join(dir, 'SKILL.md'))) { console.warn(`(skipped ${name}: not found)`); continue; }
