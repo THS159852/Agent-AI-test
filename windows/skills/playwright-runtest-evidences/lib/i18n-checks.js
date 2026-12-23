@@ -19,8 +19,11 @@ module.exports = function install({ StepEvidence, hl, VerificationError, nowIso 
   const S = StepEvidence.prototype;
 
   S.checkI18n = async function checkI18n(scope, { lang, allow = [], ignore = [], maxItems = 15, label } = {}) {
-    const L = String(lang || '').toLowerCase().slice(0, 2);
-    if (!['ja', 'en', 'vi'].includes(L)) throw new Error("checkI18n: lang must be 'ja', 'en' or 'vi'");
+    const L = String(lang || (this.tc && this.tc.lang) || '').toLowerCase().slice(0, 2);   // default: the language of this run
+    if (!/^[a-z]{2}$/.test(L)) throw new Error("checkI18n: give lang ('ja', 'en', 'vi', 'zh', 'ko' …) or run with createRun({ languages })");
+    // untranslated-text rules exist for ja / en / vi; keys, placeholders, mojibake and overflow are checked for every language
+    // language names in a language switcher are written in their own language on purpose → never "not translated"
+    allow = [...allow, '日本語', 'にほんご', 'English', 'Tiếng Việt', 'Tiếng Anh', 'Tiếng Nhật', '中文', '简体中文', '繁體中文', '한국어', 'ไทย', 'Français', 'Deutsch', 'Español', 'Bahasa Indonesia', 'Português', 'Italiano'];
     const root = scope ? scope.first() : this.page.locator('body');
     const found = await root.evaluate((rootEl, { L, allow, ignore }) => {
       const out = []; let id = 0;

@@ -82,3 +82,9 @@ await run.finish();
 Everything in the "Do not" list of playwright-runtest-evidences, and:
 - Do not claim a result on real Safari / a real device from an emulated run — the reports say "(emulated)".
 - Do not reduce the device × orientation matrix silently; say which devices ran.
+
+## Languages
+
+Multi-language app: add `languages: ['ja', 'en', 'vi']` (and `languageSwitch`) to `createRun` together with
+`devices` — each testcase runs for every device × orientation × language (`<device>_<orientation>_ja/` …). Rules,
+`tc.t()` and `ev.checkI18n`: playwright-runtest-evidences 5l.

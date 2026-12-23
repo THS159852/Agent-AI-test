@@ -119,6 +119,9 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
   case nào chưa, ghi chú của AI, lệnh chạy tiếp) và bản copy script `script/run_all.js`. Mở session mới và gõ
   "chạy tiếp" — AI chỉ đọc RESUME.md (không đọc lại dữ liệu cũ) rồi chạy `node "<folder kết quả>/script/run_all.js" --resume`:
   case đã xong giữ nguyên, chỉ chạy case còn lại. Tự chạy tay cũng được bằng đúng lệnh đó.
+- **Đa ngôn ngữ:** web / app có nhiều ngôn ngữ thì mỗi testcase chạy cho từng ngôn ngữ (evidence tách folder `ja/`,
+  `en/`, `vi/`; NG ở ngôn ngữ nào ghi rõ `[VI] …`). Ngôn ngữ lấy từ dòng `Languages: JA, EN, VI` trong testcase, spec,
+  hoặc `scripts/detect-languages.js <url> --src <source>` (tự tìm menu ngôn ngữ, ?lang=, /ja/, file locale).
 - **Lỗi script không lên report:** lỗi code / locator sai thì AI tự sửa script và chạy lại đúng case đó trong cùng
   folder kết quả (`resume` + `redo`), report chỉ còn kết quả thật. Toast hiện nhanh: `ev.expectToast`.
   Highlight vùng đang click / nhập / kiểm tra vẫn hiện trong video và trong ảnh để người xem biết đang check vùng nào.

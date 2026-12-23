@@ -465,9 +465,24 @@ unknown, no URL → BLOCKED). Only emails received after the testcase started co
 FAIL). Evidence: the email rendered as an image + `email_<n>.html/.txt`. Other mailboxes (Gmail…): open them with
 `tc.openPage()` and check there.
 
-### 5l. Language (JA / EN / VI) — only when the testcase asks for a language / translation check
+### 5l. Languages — run every language of the product
 
-Switch the language as the testcase says, then `await ev.checkI18n(scope, { lang: 'ja', allow: ['VL Test', 'Vietlink'] })`:
+When the web / app has several languages, every testcase runs **once per language** (own context, video and
+evidence sub-folder `ja/`, `en/` …; a NG in one language makes the case NG with `[VI] …` in the reason).
+1. Find the languages: testcase (`Languages: JA, EN, VI` line), ticket / spec, and
+   `node "$SKILL_DIR/scripts/detect-languages.js" <url> --src <source folder>` (html lang, hreflang, switcher items,
+   `?lang=` / `/ja/` URLs, locale files). Unknown → ask the user before the run.
+2. `createRun({ languages: ['ja', 'en', 'vi'], languageSwitch })` — how the app picks the language:
+   `'locale'` (default: browser locale + Accept-Language), `{ query: 'lang' }` (`?lang=ja` added to every `ev.goto`),
+   `{ path: '/{lang}' }` (`/ja/page`), `{ cookie: 'locale' }`, `{ localStorage: 'i18nextLng' }`, or `'ui'` (the script
+   clicks the language menu itself using `tc.lang`). A testcase with its own `Languages:` line runs only those;
+   `run.case(id, fn, { languages: ['ja'] })` overrides both.
+3. In the script, texts that differ per language: `tc.t({ ja: '保存しました', en: 'Saved successfully', vi: 'Đã lưu thành công' })`
+   (also `ev.t`); `tc.lang` = current language. Locators by role / test id rather than by translated text when possible.
+4. On every screen the testcase checks, add `await ev.checkI18n(scope)` (language of the run by default).
+5. Report: say which languages were run; the evidence report shows each language separately.
+
+`ev.checkI18n` — run it `await ev.checkI18n(scope, { lang: 'ja', allow: ['VL Test', 'Vietlink'] })`:
 raw translation keys, placeholders not filled, untranslated text (English on a JA page, Japanese on an EN/VI page…),
 broken characters, text cut off, horizontal scroll — outlined in red, one check row per kind, any problem → FAIL.
 Put brand names, test data and codes in `allow`.
@@ -673,7 +688,7 @@ Testcases not run (CNT / Q&A / Retest / BLOCKED from the status) and pre-blocked
 `createRun(opts)` — `testcaseFile` (required), `baseURL`, `environment`, `analysisFile` | `analysis` (markdown),
 `browser: { name: 'chromium'|'firefox'|'webkit', headless, slowMo, launchOptions }`, `contextOptions` (viewport, storageState, httpCredentials, locale…),
 `video` (default true), `videoMode` (`'auto'` default: Playwright video if ffmpeg exists, else Chrome screencast | `'native'` | `'screencast'`),
-`retries` (default `{ timeout: 5, fail: 2 }`), `redo` (with `resume`: cases whose script was fixed), `scriptCheck` (trial run, 5o), `only` (`['TC_ID']` — run these cases only), `caseScripts` (default true, 5p), `scriptPrelude` (shared code for saved scripts), `scriptCheckTimeout` (default 8000 ms),
+`languages` (`['ja', 'en', 'vi']` — every testcase runs per language, 5l), `languageSwitch` (`'locale'` | `{ query }` | `{ path }` | `{ cookie }` | `{ localStorage }` | `'ui'`), `retries` (default `{ timeout: 5, fail: 2 }`), `redo` (with `resume`: cases whose script was fixed), `scriptCheck` (trial run, 5o), `only` (`['TC_ID']` — run these cases only), `caseScripts` (default true, 5p), `scriptPrelude` (shared code for saved scripts), `scriptCheckTimeout` (default 8000 ms),
 `caption` (default true), `speed` (default 1.5 = pauses ÷ 1.5; 1 = old pace, 1.25 = a little slower), `highlightMs` (default 700 ÷ speed, at least 350 ms),
 `testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000),
 `bugReports` (default true), `testReport` (default true), `resultFormat` (`'auto'` = template columns when the file is the company template, `'columns'` = always extra columns), `maskSecrets` (default true), `rerun` (`'failed'` \| result folder), `resume` (`true` \| result folder), `compare` / `visualDiff` (default true), `visualDiffThreshold` (default 0.002), `testcaseSuggestions` / `evidenceExcel` (default true), `mailUrl` (Mailpit / MailHog), `devices` / `orientations` (mobile / tablet — see playwright-mobile-evidences),
@@ -682,7 +697,7 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 
 `run.case(id, async (tc) => …, { video, contextOptions, highlightMs, bug: { function, summary }, devices, orientations })` · `run.skip(id, reason)` · `run.block(id, reason)` · `run.finish()`
 
-`tc.page`, `tc.context`, `tc.dir`, `tc.device` · `tc.step(no | { no, action, expected }, async (ev) => …)` · `tc.note(text)` · `tc.bug({ function, summary, platform })`
+`tc.page`, `tc.context`, `tc.dir`, `tc.device`, `tc.lang`, `tc.t({ ja, en, vi })` · `tc.step(no | { no, action, expected }, async (ev) => …)` · `tc.note(text)` · `tc.bug({ function, summary, platform })`
 
 `ev` (inside a step):
 

@@ -64,6 +64,7 @@ Extract and list before writing any test case:
 | Validations | Field rules: required, format, min/max |
 | API endpoints / UI screens | Separate API vs UI cases when both exist |
 | Out of scope | Do NOT write tests for these |
+| **Languages of the product** | Every language the web / app supports (see "Languages" below) — never assume one |
 
 If AC are missing, derive **test conditions** from descriptions, mark as `[Derived]`, and add Questions.
 
@@ -94,6 +95,30 @@ For **each AC**, list conditions before writing cases:
 | AC-1 | Role | Unauthorized actor blocked | P0–P1 |
 
 One test case = **one main verification**. Split combined scenarios.
+
+### Languages — test every language of the product
+
+When the web / app has more than one language (JA / EN / VI …), test cases cover **every** language — not only the
+default one. Find the languages first, from (in this order): the ticket / spec, the language switcher of the screen
+(`node <playwright-runtest-evidences>/scripts/detect-languages.js <url> --src <source>` lists `<html lang>`, hreflang,
+switcher items, `?lang=` / `/ja/` URLs and locale files like `locales/ja.json`), the source code's locale files.
+Unknown → ask (Questions), never guess. A Japanese request from the user's prompt is added when they say so.
+
+- **Coverage matrix**: add a column / dimension `Languages` and rows for the language behaviour itself.
+- **Functional cases** (save, search, validation…): one case, marked `Languages: JA, EN, VI` in the **Pre-condition**
+  (or Test data) — the runner runs it once per language. Expected texts that differ per language are written for
+  each language: `Message: JA "保存しました" / EN "Saved successfully" / VI "Đã lưu thành công"` (from the spec /
+  locale files; unknown text → `[TBD]` + Question, never invented).
+- **Language cases** (one per language when the result differs, else one case with `Languages:`):
+  labels, buttons, menus, placeholders, validation / error / success messages and emails translated (no raw keys like
+  `label.save`, no `{0}`, no other language left); date / time / number / currency format of each language;
+  layout with long translations (no text cut off, no overflow, no horizontal scroll); switching the language keeps
+  the user on the same page with the data kept; the choice persists after reload / next page / next login; default
+  language (browser language / first visit) and fallback for an unsupported language; content entered in one
+  language shown correctly in the others (Japanese / Vietnamese characters, no mojibake); PDF / CSV / email exports
+  in the selected language when the product has them.
+- Titles and all fields stay in **English** (the user's standard); only quoted UI texts are in the product language.
+- Delivery summary states the languages covered and which cases run per language.
 
 ### Step 2b: Cross-check 1 — scope and matrix (another model)
 
@@ -229,6 +254,8 @@ Every deliverable must pass:
 - [ ] Every in-scope matrix row has a test case or a gap reason; no test case without a matrix row
 - [ ] Every case has a Technique that fits its row; no technique applied without support in the source
 - [ ] No test case for an out-of-scope item
+- [ ] Multi-language product: every language listed; functional cases marked `Languages:`; language cases
+      (translation, formats, layout, switch, persistence, default / fallback) present; per-language expected texts
 
 ### Step 5b: Cross-check 2 — test cases reviewed by other models
 

@@ -59,3 +59,10 @@ never becomes a formula). On Windows with Excel the file is written through Exce
 kept); elsewhere ExcelJS is used and the hidden summary charts are dropped (the script says so).
 
 Never overwrite the user's executed test file: write a new file (or a copy with a backup, see the FE / BE rules).
+
+## Languages
+
+Multi-language product: write `Languages: JA, EN, VI` as the last line of the **Pre-condition** cell of each case
+that must run in every language (the runner reads it), and per-language texts in Expected Result as
+`JA "…" / EN "…" / VI "…"`. Language-specific cases name the language in the title
+(`Verify the date format on the order list in JA`).

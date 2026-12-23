@@ -23,6 +23,7 @@ const hist = require('./run-history');
 const { installMask } = require('./mask');
 const { writeBugReport } = require('./bug-report');
 const devicesLib = require('./devices');
+const langLib = require('./languages');
 const { lb, setLabels, summaryLine } = require('./status-label');
 const backend = {
   checks: require('./backend/checks'), render: require('./backend/render'),
@@ -399,6 +400,18 @@ class Run {
   }
 
   /**
+   * Languages of a testcase: run.case(.., { languages }) > "Languages: JA, EN" in the testcase > createRun({ languages }).
+   * Run variants = devices (or PC) × languages; one context / video / sub-folder each.
+   */
+  _languages(o = {}, c = null) {
+    if (o.languages !== undefined) return langLib.parse(o.languages);
+    const fromCase = c ? langLib.fromCase(c) : [];
+    return fromCase.length ? fromCase : langLib.parse(this.opts.languages);
+  }
+
+  _variants(o = {}, c = null) { return langLib.variants(this._devices(o), this._languages(o, c)); }
+
+  /**
    * Execute one testcase in its own browser context with its own video.
    * options: { video=true, caption=true, contextOptions, highlightMs, errorCase, devices, orientations,
    *            bug: { function, summary, platform } }
@@ -480,13 +493,13 @@ class Run {
     const o = { ...(this.opts.caseDefaults || {}), ...options };
     const t0 = Date.now();
     console.log(`\n▶️  [${seq}] ${c.id} — ${c.title}`);
-    const devices = this._devices(o);
+    const devices = this._variants(o, c);
     if (!devices.length) {
       await this._executeWithRetry(c, r, fn, o, dir, folder, null);
     } else {
       const subs = [];
       for (const d of devices) {
-        console.log(`   📱 ${d.label}`);
+        console.log(`   ${d.lang && d.name === 'PC' ? '🌐' : '📱'} ${d.label}`);
         const sub = this.baseResult(c, STATUS.NOT_RUN);
         sub.seq = seq;
         const sd = path.join(dir, d.slug);
@@ -622,6 +635,7 @@ class Run {
         await context.addInitScript(hl.captionInitScript(), device ? `${folder} • ${device.label}` : `${folder}`);
       }
       await installMask(page, this.opts);
+      if (device && device.lang) await langLib.applySwitch(context, this.opts.baseURL, this.opts.languageSwitch, device.language);
       const att = this._attempt || 1; const pace = att > 1 ? Math.min(this.speed, 1) : this.speed;   // retries run at normal pace
       if (att > 1) context.setDefaultTimeout(Math.round(30000 * (1 + (att - 1) * 0.5)));
       tc = new CaseRun(this, c, r, { dir, folder, page, context, highlightMs: o.highlightMs || this.opts.highlightMs || Math.max(350, Math.round(700 / pace)) });
@@ -629,6 +643,7 @@ class Run {
       tc.basicAuth = basicAuth;
       tc.scriptCheck = this.scriptCheck;
       tc.device = device;
+      tc.lang = device && device.lang ? device.lang : null; tc.language = device && device.language ? device.language : null;
       tc._watchPage(page, 'main');
       await fn(tc);
     } catch (err) {
@@ -722,7 +737,7 @@ class Run {
         folder: this.dir, testcaseFile: this.testcaseFile, inputFormat: this.parsed.format,
         startedAt: this.startedAt, endedAt: nowIso(), baseURL: this.opts.baseURL || '',
         browser: this.browserLabel || (this.opts.browser && this.opts.browser.name) || 'chromium', videoMode: this.videoMode || '', awsIdentity: this.awsIds ? Object.values(this.awsIds).map((x) => x.text).join('; ') : '', environment: this.opts.environment || '', scope: this.isRegression() ? 'Full regression (error-message testcases included)' : `Happy case${this.runsErrorCases() ? ' + error-message testcases (asked)' : ' (error-message testcases skipped)'}`,
-        statusLabels: this.opts.statusLabels, resultFormat: this.opts.resultFormat || 'auto', resumedFrom: this.resumeFrom || '', rerunOf: this.rerunFrom || '', retest: !!(this.rerunFrom || this.opts.retest), devices: this._devices().map((d) => d.label),
+        statusLabels: this.opts.statusLabels, resultFormat: this.opts.resultFormat || 'auto', resumedFrom: this.resumeFrom || '', rerunOf: this.rerunFrom || '', retest: !!(this.rerunFrom || this.opts.retest), devices: this._devices().map((d) => d.label), languages: langLib.parse(this.opts.languages).map((l) => l.label),
         parserWarnings: this.parsed.warnings, analysisReport: fs.existsSync(path.join(this.reportDir, 'pre-execution-analysis.md')) ? 'pre-execution-analysis.md' : null,
         ...extra,
       },
@@ -878,6 +893,12 @@ class CaseRun {
   }
 
   note(text) { this.result.notes.push(text); }
+
+  /** Text for the language of this run: tc.t({ ja: '保存しました', en: 'Saved', vi: 'Đã lưu' }) (falls back to en, then the first). */
+  t(map) {
+    if (map == null || typeof map !== 'object') return map;
+    return map[this.lang] !== undefined ? map[this.lang] : map.en !== undefined ? map.en : Object.values(map)[0];
+  }
   setActual(text) { this.result.actual = text; }
 
   /** Details for the bug report if this testcase FAILs: { function, summary, platform } (English, short). */
@@ -906,6 +927,7 @@ class StepEvidence {
   /** Navigate (relative URLs use baseURL). */
   async goto(url, opts = {}) {
     try {
+      if (this.tc.language) url = langLib.rewriteUrl(url, this.tc.run.opts.languageSwitch, this.tc.language);   // ?lang= / /ja/ prefix
       const res = await this.page.goto(url, { waitUntil: 'domcontentloaded', ...opts });
       if (this.tc.run.opts.waitForReady !== false) await waitPageReady(this.page, { maxMs: Math.round(15000 * (this.tc.timeoutScale || 1)) });   // whole DOM loaded before testing
       return res;
@@ -1455,6 +1477,10 @@ class StepEvidence {
 
   actual(text) { this.s.actual = text; }
   note(text) { this.tc.result.notes.push(`Step ${this.s.no}: ${text}`); }
+
+  /** Language of this run ('ja' …) and the text for it — same as tc.lang / tc.t(). */
+  get lang() { return this.tc.lang; }
+  t(map) { return this.tc.t(map); }
 }
 
 // ------------------------------------------------------------------------------------------

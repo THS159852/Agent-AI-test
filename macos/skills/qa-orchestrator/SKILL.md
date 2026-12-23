@@ -86,6 +86,10 @@ calls Backlog, or costs a lot (more than ~6 sub-agents).
 
 ## 4. Test cases (the user's standard)
 
+- **Multi-language product** (JA / EN / VI …): find every language first (spec, switcher, locale files —
+  runtest `scripts/detect-languages.js`); test cases cover every language (testcase-generator "Languages") and the
+  run uses `createRun({ languages })` (runtest 5l). Never test only the default language.
+
 1. **Matrix first**: a sub-agent with the `testcase-generator` skill builds scope + coverage matrix from the source
    (FE / BE rules picked by the layer). In parallel, a second sub-agent on a **different model** (`model` option,
    e.g. `sonnet` when you are Opus) builds scope + matrix independently from the source only (Step 2b).
