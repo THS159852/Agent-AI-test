@@ -50,6 +50,7 @@ User nhập yêu cầu → QA Agent Router → Skill phù hợp → Kết quả
 | Chiến lược regression | `regression-advisor` |
 | **Chạy testcase + lấy evidence (UI, API, DB, AWS)** | **`playwright-runtest-evidences`** |
 | **Chạy testcase trên Mobile / Tablet (Android + iOS, dọc + ngang)** | **`playwright-mobile-evidences`** |
+| **Nhiều việc cùng lúc — tự lập kế hoạch, chia sub-agent, gộp kết quả** (`/qa-orchestrator` hoặc `claude --agent qa-orchestrator`) | **`qa-orchestrator`** |
 
 ## Ví dụ prompt
 

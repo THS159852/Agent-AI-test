@@ -62,6 +62,7 @@ If a Backlog key or URL is present, read the ticket before routing.
 | Regression strategy     | regression-advisor          | `skills/regression-advisor/SKILL.md` |
 | **Run / execute testcases, collect evidence (UI, API, DB, AWS)** | **playwright-runtest-evidences** | `skills/playwright-runtest-evidences/SKILL.md` |
 | **Run testcases on mobile / tablet (Android + iOS, portrait + landscape)** | **playwright-mobile-evidences** | `skills/playwright-mobile-evidences/SKILL.md` |
+| **Several tasks at once — plan, split to sub-agents, merge** (user types `/qa-orchestrator` or starts `claude --agent qa-orchestrator`) | **qa-orchestrator** | `skills/qa-orchestrator/SKILL.md` |
 
 ### Multi-skill chains (when user asks for a full pack)
 
