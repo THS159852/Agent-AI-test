@@ -206,9 +206,9 @@ Key AWS tạm thời hoặc mật khẩu / token DB (PostgreSQL, MySQL…) thư�
   Mỗi lần chạy dùng bộ từ khác nên không trùng dữ liệu cũ.
 - Tạo qua API / CMS nếu số lượng ít; qua DB (INSERT) nếu số lượng lớn hoặc không có API. Chỉ INSERT dòng mới, không
   sửa / xoá dữ liệu có sẵn. **Không bao giờ chạy trên production** (kết nối / host / URL có chữ prod, production, prd, live).
-- **Dữ liệu không bị xoá** để sau này truy vết evidence. Evidence của bước có ảnh (câu INSERT, số dòng đã tạo, số dòng
-  tìm lại được, 50 dòng mẫu), file `_bulk_<bảng>.csv` (toàn bộ dòng), `_bulk_<bảng>.sql` (câu SELECT để tìm lại
-  trong DBeaver), và Notes của case ghi "Test data kept for tracing (not deleted)".
+- **Dữ liệu không bị xoá** để sau này truy vết evidence. Evidence chỉ lưu **câu query**: file `step_NN_bulk_<bảng>.sql`
+  (toàn bộ câu INSERT kèm giá trị, chạy lại được, và câu SELECT để tìm lại trong DBeaver) và file Excel
+  `step_NN_bulk_<bảng>.xlsx` (các dòng đã tạo). Không chụp ảnh, không ghi Notes.
 
 ### Data test API và AWS
 

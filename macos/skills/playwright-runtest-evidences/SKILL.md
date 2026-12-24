@@ -398,9 +398,10 @@ await ev.bulkData({ via: 'ui', count: 5, fields: { title: 'title' }, ui: async (
   schema / migration first) so the rows look real in the app.
 - Which channel: **API or CMS/UI** when the app has one and the count is small (goes through the app's own logic);
   **DB** for large counts or when there is no API (columns from the schema; foreign keys must point at existing rows).
-- **Never deleted**: the rows stay so the evidence can be traced later. Evidence: image (INSERT + checks: rows
-  inserted, rows found again by SELECT COUNT + 50-row sample), `_bulk_<table>.csv` (every row), `_bulk_<table>.sql`
-  (query to find them again in DBeaver), `queries.txt`, and the case note "Test data kept for tracing (not deleted)".
+- **Never deleted**: the rows stay so the evidence can be traced later. Evidence = **the queries only** (user rule — no
+  image, no case note): `step_NN_bulk_<table>.sql` (every INSERT with its values, re-runnable, + the SELECT to find the
+  rows again in DBeaver) and `step_NN_bulk_<table>.xlsx` (the rows, to check in Excel); via API: `…_bulk_api.txt`
+  (requests) + `.xlsx` (rows + status + id). The checks (rows inserted, rows found again) go to the step's check list.
 - DB: INSERT only, parameterised, in batches (`batch`, default 200). Refused (BLOCKED) when the connection name, host,
   database or baseURL looks like production (prod / production / prd / live).
 - Existing data is never changed: tests on existing records still read them (`ev.sql`, `ev.dbRecord`).
@@ -835,7 +836,7 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 | `awsWaitFor(args, until, { timeout, interval })` | poll a read-only AWS command until a condition; poll history saved |
 | `dynamo({ table, key \| keyCondition, values, expect })` | DynamoDB get-item / query; check `item.*`, `items[n].*`, `count` |
 | `dbRecord(table, where, { columns, orderBy, expect })` | generated parameterised SELECT for the record the step created |
-| `bulkData({ table, count, fields, via, api, ui, key, batch })` | many "VL Test" rows for tests that need a lot of data (5d-bis): DB INSERT (never on production) / API / UI, proved by count + sample, kept (not deleted); returns `{ rows }` |
+| `bulkData({ table, count, fields, via, api, ui, key, batch })` | many "VL Test" rows for tests that need a lot of data (5d-bis): DB INSERT (never on production) / API / UI; evidence = `.sql` (all INSERTs) + `.xlsx` (rows), no image; kept (not deleted); returns `{ rows }` |
 | `tc.openPage(url, { fresh, baseURL, name })` / `ev.onPage(page)` | another page in the testcase (front site, guest) / use any helper on it |
 | `expectListItem(list, match, { columns, search, row })` | the created record is in the list; columns checked by header; row highlighted |
 | `checkDisplay(scope, { texts, allowTruncated, ignore })` | values visible + no placeholder/garbage text, broken image, cut-off value, horizontal overflow |

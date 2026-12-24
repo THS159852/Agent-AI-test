@@ -1735,9 +1735,9 @@ class StepEvidence {
   actual(text) { this.s.actual = text; }
   /**
    * Bulk test data for tests that need many records (pagination, search, sort, export, list performance…): builds
-   * `count` rows whose text values START with "VL Test" + readable English words (lib/bulk-data.js), inserts them,
-   * then proves them (affected rows + SELECT COUNT of the inserted keys + sample) as evidence. The rows are NOT deleted
-   * — they stay so the evidence can be traced later (list in the _bulk_<table>.csv attachment + note on the case).
+   * `count` rows whose text values START with "VL Test" + readable English words (lib/bulk-data.js) and inserts them.
+   * Evidence = the queries only: step_NN_bulk_<table>.sql (every INSERT with its values + the SELECT to find the rows
+   * again in DBeaver) and step_NN_bulk_<table>.xlsx (the rows). No image, no note. The rows are NOT deleted.
    *   const { rows } = await ev.bulkData({ table: 'news', count: 120,
    *     fields: { title: 'title', body: 'paragraph', author: 'person', status: 'PUBLISHED', created_at: 'now' } });
    *   await ev.bulkData({ via: 'api', count: 30, fields: { name: 'person', email: 'email' },
@@ -1746,19 +1746,30 @@ class StepEvidence {
    * via 'db' (default): INSERT only (no UPDATE / DELETE), parameterised, in batches; refused for a connection / host /
    * baseURL that looks like production. key: column used to find the rows again (default: first "VL Test" text column).
    */
-  async bulkData({ count, fields, rows: givenRows, via = 'db', table, connection, key, api, ui, batch = 200, label, seed, overlayMs } = {}) {
+  async bulkData({ count, fields, rows: givenRows, via = 'db', table, connection, key, api, ui, batch = 200, seed } = {}) {
     const run = this.tc.run;
-    const made = givenRows ? { rows: givenRows, runCode: '', prefix: bulkLib.PREFIX } : bulkLib.makeRows(count, fields, { seed: seed || Date.now() });
+    const made = givenRows ? { rows: givenRows, runCode: '' } : bulkLib.makeRows(count, fields, { seed: seed || Date.now() });
     const rows = made.rows;
     if (!rows.length) throw new BlockedError('bulkData: no rows');
     if (!bulkLib.tagged(rows)) throw new BlockedError('bulkData: every row needs a text value that starts with "VL Test" (traceable test data)');
     const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
-    const esc = (v) => { const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const csv = (extra = []) => '\uFEFF' + [[...cols, ...extra.map((x) => x.h)].map(esc).join(','), ...rows.map((r, i) => [...cols.map((c) => esc(r[c])), ...extra.map((x) => esc(x.v[i]))].join(','))].join('\r\n');
-    const ok = (description, pass, actual, expected = '') => ({ description, path: '', op: '', expected: String(expected), actual: String(actual), ok: !!pass, sensitive: false });
-    const sample = (extraCols = [], extraVals = []) => ({ columns: [...cols, ...extraCols], rows: rows.slice(0, 50).map((r, i) => Object.assign({}, r, ...extraCols.map((c, k) => ({ [c]: extraVals[k][i] })))) });
-    const tagNote = `"${bulkLib.PREFIX} …"${made.runCode ? `, run code ${made.runCode}` : ''}`;
     const name = String(table || via).replace(/[^\w.-]+/g, '_');
+    this.s.bulkNo = (this.s.bulkNo || 0) + 1;
+    const base = `step_${pad2(this.s.no)}_bulk_${name}${this.s.bulkNo > 1 ? '_' + this.s.bulkNo : ''}`;
+    const writeXlsx = async (extra = []) => {   // the rows, for checking in Excel
+      const ExcelJS = require('./deps').loadExcel();
+      const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet(String(table || via).slice(0, 31));
+      ws.addRow([...cols, ...extra.map((x) => x.h)]).font = { bold: true };
+      rows.forEach((r, i) => ws.addRow([...cols.map((c) => (r[c] === undefined ? null : typeof r[c] === 'object' && r[c] !== null ? JSON.stringify(r[c]) : r[c])), ...extra.map((x) => x.v[i])]));
+      ws.columns.forEach((c, i) => { c.width = Math.min(60, Math.max(10, ...[cols[i] || '', ...rows.slice(0, 50).map((r) => String(r[cols[i]] === undefined ? '' : r[cols[i]]))].map((s) => s.length + 2))); });
+      ws.views = [{ state: 'frozen', ySplit: 1 }];
+      await wb.xlsx.writeFile(path.join(this.tc.dir, `${base}.xlsx`));
+      this.s.evidences.push(`${base}.xlsx`);
+    };
+    const check = (description, pass, actual) => {
+      this.s.checks.push({ description, ok: !!pass, actual: String(actual), detail: '', timestamp: nowIso(), layer: via === 'api' ? 'API' : via === 'ui' ? 'UI' : 'DB', where: `bulk data ${name}` });
+      if (!pass) throw new VerificationError(`${description} — actual: ${actual}`);
+    };
 
     if (via === 'db') {
       const conn = connection || run.opts.db;
@@ -1772,16 +1783,14 @@ class StepEvidence {
       }
       const pg = prof.engine === 'postgres';
       const qi = (id) => String(id).split('.').map((p) => (pg ? `"${p}"` : `\`${p}\``)).join('.');
-      const k = key || cols.find((c) => rows.every((r) => typeof r[c] === 'string' && r[c].startsWith(bulkLib.PREFIX))) || cols.find((c) => rows.every((r) => typeof r[c] === 'string' && /vl.?test/i.test(r[c])));
+      const lit = (v) => (v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE')
+        : `'${(typeof v === 'object' ? JSON.stringify(v) : String(v)).replace(/'/g, "''").replace(/\\/g, pg ? '\\' : '\\\\')}'`);
       const exec = (sql, params, allowWrite) => run._withKey('db', conn, () => backend.db.runQuery(mem() || conn, sql, { params, allowWrite, timeoutMs: 120000 }), (t) => this.note(t));
-      let affected = 0; let statements = 0; let firstSql = '';
-      let dupRetries = 0;
+      let affected = 0; let dupRetries = 0;
       for (let s = 0; s < rows.length; s += batch) {
         const part = rows.slice(s, s + batch); const params = []; let n = 0;
-        const values = part.map((r) => `(${cols.map((c) => { params.push(r[c] === undefined ? null : r[c]); n++; return pg ? `${n}` : '?'; }).join(', ')})`).join(',\n  ');
-        const sql = `INSERT INTO ${qi(table)} (${cols.map(qi).join(', ')}) VALUES\n  ${values}`;
-        if (!firstSql) { firstSql = sql.split('\n').slice(0, 4).join('\n') + (part.length > 3 ? '\n  …' : ''); this._logQuery('SQL', `[${typeof conn === 'string' ? conn : 'connection'}] bulk insert ${rows.length} rows into ${table}`, `${firstSql}`); }
-        try { const q = await exec(sql, params, true); affected += Number(q.rowCount) || part.length; statements++; } catch (e) {
+        const values = part.map((r) => `(${cols.map((c) => { params.push(r[c] === undefined ? null : r[c]); n++; return pg ? `$${n}` : '?'; }).join(', ')})`).join(', ');
+        try { const q = await exec(`INSERT INTO ${qi(table)} (${cols.map(qi).join(', ')}) VALUES ${values}`, params, true); affected += Number(q.rowCount) || part.length; } catch (e) {
           if (e instanceof BlockedError) throw e;
           // a unique column already has this value (rows of an earlier run): new English words for this batch, try again
           if (!givenRows && dupRetries < 5 && /ER_DUP_ENTRY|Duplicate entry|23505|duplicate key/i.test(`${e.code || ''} ${e.message}`)) {
@@ -1793,53 +1802,54 @@ class StepEvidence {
           throw new BlockedError(`bulkData: INSERT into ${table} failed after ${affected} row(s): ${shortError(e)}`);
         }
       }
+      const k = key || cols.find((c) => rows.every((r) => typeof r[c] === 'string' && r[c].startsWith(bulkLib.PREFIX))) || cols.find((c) => rows.every((r) => typeof r[c] === 'string' && /vl.?test/i.test(r[c])));
       let found = null;
       if (k) {
         found = 0;
         for (let s = 0; s < rows.length; s += 500) {
           const part = rows.slice(s, s + 500).map((r) => r[k]);
-          const sql = `SELECT COUNT(*) AS n FROM ${qi(table)} WHERE ${qi(k)} IN (${part.map((_, i) => (pg ? `${i + 1}` : '?')).join(', ')})`;
-          const q = await exec(sql, part, false);
+          const q = await exec(`SELECT COUNT(*) AS n FROM ${qi(table)} WHERE ${qi(k)} IN (${part.map((_, i) => (pg ? `$${i + 1}` : '?')).join(', ')})`, part, false);
           found += Number(q.rows[0] && (q.rows[0].n !== undefined ? q.rows[0].n : Object.values(q.rows[0])[0])) || 0;
         }
-        this._logQuery('SQL', `[${typeof conn === 'string' ? conn : 'connection'}] check of the bulk rows`, `SELECT COUNT(*) FROM ${qi(table)} WHERE ${qi(k)} IN (<${rows.length} values from the _bulk_${name}.csv attachment>)`);
       }
-      const results = [ok(`${rows.length} VL Test rows inserted into ${table} (INSERT, ${statements} statement(s))`, affected === rows.length, affected, rows.length)];
-      if (found !== null) results.push(ok(`Inserted rows found again by ${k} (SELECT COUNT)`, found >= rows.length, found, `>= ${rows.length}`));
-      const html = backend.render.sqlHtml({ label: prof.label, sql: `${firstSql}\n-- ${rows.length} rows in ${statements} INSERT statement(s); kept for tracing (not deleted)`, params: [], ...sample(), rowCount: found !== null ? found : affected, durationMs: 0, readOnly: false }, results, this._caption('DB bulk data'), 50);
-      this.note(`Test data kept for tracing (not deleted): ${rows.length} rows in ${table} (${tagNote}) - list in the _bulk_${name}.csv evidence`);
-      await this._backend(html, [
-        { suffix: `bulk_${name}.csv`, content: csv() },
-        { suffix: `bulk_${name}.sql`, content: `-- ${prof.label} · ${nowIso()} · ${rows.length} VL Test rows inserted into ${table} (kept, not deleted)\n-- Find them again in DBeaver:\nSELECT * FROM ${qi(table)} WHERE ${qi(k || cols[0])} LIKE '${bulkLib.PREFIX}%' ORDER BY 1 DESC;\n\n${firstSql};\n` },
-      ], results, label || `DB bulk data: ${rows.length} rows in ${table}`, overlayMs);
+      // evidence: the queries (every INSERT with its values, re-runnable) + the rows in Excel
+      const find = `SELECT * FROM ${qi(table)} WHERE ${qi(k || cols[0])} LIKE '${bulkLib.PREFIX}%' ORDER BY 1 DESC;`;
+      const inserts = []; for (let s = 0; s < rows.length; s += batch) {
+        inserts.push(`INSERT INTO ${qi(table)} (${cols.map(qi).join(', ')}) VALUES\n${rows.slice(s, s + batch).map((r) => `  (${cols.map((c) => lit(r[c])).join(', ')})`).join(',\n')};`);
+      }
+      fs.writeFileSync(path.join(this.tc.dir, `${base}.sql`), `-- ${prof.label} · ${nowIso()} · ${rows.length} VL Test rows inserted into ${table} (kept, not deleted)\n-- Find them again (DBeaver):\n${find}\n\n${inserts.join('\n\n')}\n`);
+      this.s.evidences.push(`${base}.sql`);
+      await writeXlsx();
+      this._logQuery('SQL', `[${typeof conn === 'string' ? conn : 'connection'}] ${rows.length} VL Test rows inserted into ${table} (all INSERTs in ${base}.sql)`, find);
+      check(`${rows.length} VL Test rows inserted into ${table}`, affected === rows.length, affected);
+      if (found !== null) check(`Inserted rows found again by ${k}`, found >= rows.length, found);
       return { rows, affected, found, runCode: made.runCode };
     }
 
     if (via === 'api') {
       if (typeof api !== 'function') throw new BlockedError('bulkData via api: give api: (row, i) => ({ method, url, json })');
-      const statuses = []; const ids = [];
+      const statuses = []; const ids = []; const lines = [];
       for (let i = 0; i < rows.length; i++) {
-        let call;
-        try { call = await backend.api.callApi(this.tc.context.request, api(rows[i], i)); } catch (e) { throw new BlockedError(`bulkData via api: request ${i + 1} failed: ${shortError(e)}`); }
+        const spec = api(rows[i], i); let call;
+        try { call = await backend.api.callApi(this.tc.context.request, spec); } catch (e) { throw new BlockedError(`bulkData via api: request ${i + 1} failed: ${shortError(e)}`); }
         statuses.push(call.status);
         const b = call.response && call.response.body;
         ids.push(b && typeof b === 'object' ? (b.id !== undefined ? b.id : b.data && b.data.id !== undefined ? b.data.id : '') : '');
+        lines.push(`${call.method} ${call.url} → ${call.status}\n${JSON.stringify(backend.checks.maskDeep(spec.json !== undefined ? spec.json : spec.data !== undefined ? spec.data : spec.form || ''))}`);
       }
+      fs.writeFileSync(path.join(this.tc.dir, `${base}.txt`), `# ${nowIso()} · ${rows.length} API requests (VL Test records, kept, not deleted)\n\n${lines.join('\n\n')}\n`);
+      this.s.evidences.push(`${base}.txt`);
+      await writeXlsx([{ h: 'status', v: statuses }, { h: 'id', v: ids }]);
       const good = statuses.filter((s) => s >= 200 && s < 300).length;
-      const results = [ok(`${rows.length} VL Test records created through the API (2xx)`, good === rows.length, `${good} / ${rows.length}`, rows.length)];
-      const html = backend.render.sqlHtml({ label: 'API bulk data', sql: `${rows.length} API calls · kept for tracing (not deleted)`, params: [], ...sample(['status', 'id'], [statuses, ids]), rowCount: good, durationMs: 0, readOnly: false }, results, this._caption('API bulk data'), 50);
-      this.note(`Test data kept for tracing (not deleted): ${good} records created through the API (${tagNote}) - list in the _bulk_${name}.csv evidence`);
-      await this._backend(html, [{ suffix: `bulk_${name}.csv`, content: csv([{ h: 'status', v: statuses }, { h: 'id', v: ids }]) }], results, label || `API bulk data: ${good} records`, overlayMs);
+      check(`${rows.length} VL Test records created through the API (2xx)`, good === rows.length, `${good} / ${rows.length}`);
       return { rows, statuses, ids, runCode: made.runCode };
     }
 
     if (via === 'ui') {
       if (typeof ui !== 'function') throw new BlockedError('bulkData via ui: give ui: async (row, i, ev) => { … }');
       for (let i = 0; i < rows.length; i++) await ui(rows[i], i, this);
-      this.note(`Test data kept for tracing (not deleted): ${rows.length} records created in the UI (${tagNote}) - list in the _bulk_${name}.csv evidence`);
-      const results = [ok(`${rows.length} VL Test records entered in the UI`, true, rows.length, rows.length)];
-      const html = backend.render.sqlHtml({ label: 'UI bulk data', sql: `${rows.length} records entered in the UI · kept for tracing (not deleted)`, params: [], ...sample(), rowCount: rows.length, durationMs: 0, readOnly: false }, results, this._caption('UI bulk data'), 50);
-      await this._backend(html, [{ suffix: `bulk_${name}.csv`, content: csv() }], results, label || `UI bulk data: ${rows.length} records`, overlayMs);
+      await writeXlsx();
+      check(`${rows.length} VL Test records entered in the UI`, true, rows.length);
       return { rows, runCode: made.runCode };
     }
     throw new BlockedError(`bulkData: via must be 'db', 'api' or 'ui' (got ${via})`);
