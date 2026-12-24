@@ -4,7 +4,7 @@
 //   node tools/build-skill-plugin.mjs <skill-name> [--version 1.2.0]
 //   e.g. node tools/build-skill-plugin.mjs backlog-qa --version 1.1.0
 //
-// Output: plugins-build/<skill-name>/  (git-ignored)
+// Output: ../Agent-AI-test-plugins/<skill-name>/  (OUTSIDE the repo: SavePlugin skips git-ignored files)
 //   .claude-plugin/plugin.json   name + version + description (from the skill's SKILL.md)
 //   skills/<skill-name>/         copy of macos/skills/<skill-name>  (the plugin's main user is the Mac)
 //
@@ -31,7 +31,7 @@ const desc = front && (front[1].match(/^description:\s*(.+)$/m) || [])[1];
 if (!desc) { console.error("SKILL.md has no description in its frontmatter"); process.exit(1); }
 if (/<[A-Za-z]/.test(desc)) { console.error("The description contains <...>: claude.ai rejects it as XML tags"); process.exit(1); }
 
-const out = path.join(repo, "plugins-build", name);
+const out = path.join(repo, "..", "Agent-AI-test-plugins", name);
 fs.rmSync(path.join(out, "skills"), { recursive: true, force: true });
 fs.mkdirSync(path.join(out, ".claude-plugin"), { recursive: true });
 fs.cpSync(src, path.join(out, "skills", name), { recursive: true });
