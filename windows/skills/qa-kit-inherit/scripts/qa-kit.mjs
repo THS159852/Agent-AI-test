@@ -8,7 +8,11 @@
 // Options: --source <edition folder>  --pull (git pull the source first)  --dry-run  --force (overwrite files you
 //          changed in the project)  --prune (remove files the source no longer has — only unchanged ones)
 //
-// Source = the Agent-AI-test edition for this OS (windows/ on Windows, macos/ on macOS). Works on Windows and macOS.
+// Source = the Agent-AI-test edition for this OS (windows/ on Windows, macos/ on macOS) when the repo is on this machine.
+// claude.ai plugin mode (the MacBook: no git clone, everything comes from the claude.ai account): skills, agents and MCP
+// servers already come from the plugins (every project, updated when the plugins are saved again on claude.ai), so
+// only the project files the plugins cannot provide — rules (.claude/rules) and docs (docs/) — are copied, from the
+// newest installed agent-ai-test-macos plugin. Works on Windows and macOS.
 // Nothing is deleted without --prune; files you edited in the project are kept unless --force.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,10 +38,37 @@ const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true })
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const rel = (p) => p.split(path.sep).join('/');
 
+const isPlugin = (d) => fs.existsSync(path.join(d, '.claude-plugin', 'plugin.json'));
+let PLUGIN_MODE = false;
+
+/** Newest installed agent-ai-test plugin (claude.ai): has config/rules or docs. */
+function findPluginKit() {
+  const fromScript = (() => { try { return fs.realpathSync(path.dirname(fileURLToPath(import.meta.url))); } catch (_) { return null; } })();
+  const roots = [process.env.QA_KIT_PLUGIN, path.join(os.homedir(), '.claude', 'plugins')];
+  for (let d = fromScript, i = 0; d && i < 6; i++, d = path.dirname(d)) roots.push(d);
+  const found = [];
+  const scan = (d, depth) => {
+    if (!d || depth > 7 || !fs.existsSync(d)) return;
+    if (isPlugin(d)) {
+      const pj = readJson(path.join(d, '.claude-plugin', 'plugin.json'), {});
+      if (/^agent-ai-test/.test(pj.name || '') && (fs.existsSync(path.join(d, 'config', 'rules')) || fs.existsSync(path.join(d, 'docs')))) found.push({ dir: d, name: pj.name, version: pj.version || '', mtime: fs.statSync(path.join(d, '.claude-plugin', 'plugin.json')).mtimeMs });
+      return;
+    }
+    let list = []; try { list = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return; }
+    for (const e of list) if (e.isDirectory() && !SKIP.has(e.name)) scan(path.join(d, e.name), depth + 1);
+  };
+  const seen = new Set();
+  for (const r of roots.filter(Boolean)) { const k = path.resolve(r); if (!seen.has(k)) { seen.add(k); scan(k, 0); } }
+  const want = process.platform === 'darwin' ? /macos/ : /windows|^agent-ai-test$/;
+  found.sort((a, b) => (want.test(b.name) - want.test(a.name)) || b.mtime - a.mtime);
+  return found[0] || null;
+}
+
 /** An edition folder = has skills/ (and normally agents/). Prefer the edition of this OS next to it. */
 function pickEdition(dir) {
   if (!dir) return null;
   dir = path.resolve(dir);
+  if (!fs.existsSync(dir) || isPlugin(dir)) return null;   // an installed plugin is not a repo edition
   if (!fs.existsSync(path.join(dir, 'skills'))) {
     for (const e of [process.platform === 'darwin' ? 'macos' : 'windows', 'windows', 'macos']) if (fs.existsSync(path.join(dir, e, 'skills'))) return path.join(dir, e);
     return null;
@@ -50,8 +81,14 @@ function pickEdition(dir) {
 function findSource(target) {
   if (opt('--source')) { const e = pickEdition(opt('--source')); if (!e) { console.error(`❌ --source has no skills/ folder: ${opt('--source')}`); process.exit(1); } return e; }
   const fromScript = (() => { try { return path.resolve(fs.realpathSync(path.dirname(fileURLToPath(import.meta.url))), '..', '..', '..'); } catch (_) { return null; } })();
-  const candidates = [opt('--source'), process.env.QA_KIT_SOURCE, target && readJson(path.join(target, MANIFEST), {}).source, readJson(CONFIG, {}).source, fromScript];
-  for (const c of candidates) { const e = pickEdition(c); if (e && !(target && path.resolve(e).startsWith(path.resolve(target, '.claude')))) return e; }
+  const man = target ? readJson(path.join(target, MANIFEST), {}) : {};
+  if (!flag('--from-plugins')) {
+    const candidates = [process.env.QA_KIT_SOURCE, man.mode !== 'plugin' && man.source, readJson(CONFIG, {}).source, fromScript];
+    for (const c of candidates) { const e = pickEdition(c); if (e && !(target && path.resolve(e).startsWith(path.resolve(target, '.claude')))) return e; }
+  }
+  // no Agent-AI-test repo here (MacBook) → the claude.ai plugins
+  const kit = findPluginKit();
+  if (kit) { PLUGIN_MODE = kit; return kit.dir; }
   return null;
 }
 
@@ -73,11 +110,12 @@ function walk(dir, out = [], base = dir) {
 function plan(src) {
   const items = [];
   const add = (dst, data) => items.push({ dst: rel(dst), data: Buffer.isBuffer(data) ? data : Buffer.from(data) });
-  for (const s of fs.readdirSync(path.join(src, 'skills'), { withFileTypes: true })) {
+  // plugin mode: skills / agents come from the plugins themselves (always the latest saved on claude.ai)
+  for (const s of PLUGIN_MODE || !fs.existsSync(path.join(src, 'skills')) ? [] : fs.readdirSync(path.join(src, 'skills'), { withFileTypes: true })) {
     if (!s.isDirectory() || NOT_COPIED_SKILLS.has(s.name)) continue;
     for (const f of walk(path.join(src, 'skills', s.name))) add(path.join('.claude', 'skills', s.name, f), fs.readFileSync(path.join(src, 'skills', s.name, f)));
   }
-  for (const f of fs.existsSync(path.join(src, 'agents')) ? fs.readdirSync(path.join(src, 'agents')) : []) {
+  for (const f of !PLUGIN_MODE && fs.existsSync(path.join(src, 'agents')) ? fs.readdirSync(path.join(src, 'agents')) : []) {
     if (/\.md$/i.test(f) && !/\.vi\.md$/i.test(f)) add(path.join('.claude', 'agents', f), fs.readFileSync(path.join(src, 'agents', f)));
   }
   for (const f of fs.existsSync(path.join(src, 'config', 'rules')) ? fs.readdirSync(path.join(src, 'config', 'rules')) : []) {
@@ -93,6 +131,7 @@ function plan(src) {
 
 /** .mcp.json of the project: add the kit's MCP servers that are missing; never touch existing entries (keys live there). */
 function mergeMcp(src, target, dry) {
+  if (PLUGIN_MODE) return [];   // the plugin starts its MCP servers itself
   const ex = readJson(path.join(src, '.mcp.json.example'), null);
   if (!ex || !ex.mcpServers) return [];
   const file = path.join(target, '.mcp.json');
@@ -142,8 +181,8 @@ function apply(src, target, { mode, dry, force, prune }) {
   }
   res.mcp = mergeMcp(src, target, dry);
   if (!dry) {
-    writeJson(path.join(target, MANIFEST), { source: src, edition: path.basename(src), sourceVersion: gitVersion(src), installedAt: man.installedAt || new Date().toISOString(), updatedAt: new Date().toISOString(), files });
-    writeJson(CONFIG, { ...readJson(CONFIG, {}), source: src });
+    writeJson(path.join(target, MANIFEST), { mode: PLUGIN_MODE ? 'plugin' : 'repo', source: src, edition: PLUGIN_MODE ? `${PLUGIN_MODE.name} (claude.ai plugin)` : path.basename(src), sourceVersion: PLUGIN_MODE ? `${PLUGIN_MODE.version} · ${new Date(PLUGIN_MODE.mtime).toISOString().slice(0, 16)}` : gitVersion(src), installedAt: man.installedAt || new Date().toISOString(), updatedAt: new Date().toISOString(), files });
+    if (!PLUGIN_MODE) writeJson(CONFIG, { ...readJson(CONFIG, {}), source: src });
     const pj = readJson(PROJECTS, { projects: [] });
     pj.projects = [...new Set([path.resolve(target), ...(pj.projects || [])])].filter((x) => fs.existsSync(x));
     writeJson(PROJECTS, pj);
@@ -155,8 +194,14 @@ function report(target, src, r, dry) {
   const skills = new Set([...r.added, ...r.updated, ...r.same, ...r.keptLocal].filter((f) => f.startsWith('.claude/skills/')).map((f) => f.split('/')[2]));
   const agents = [...r.added, ...r.updated, ...r.same, ...r.keptLocal].filter((f) => f.startsWith('.claude/agents/')).map((f) => path.basename(f, '.md'));
   console.log(`${dry ? '[dry run] ' : ''}📦 ${target}`);
-  console.log(`   source: ${src}${gitVersion(src) ? ` (${gitVersion(src)})` : ''}`);
-  console.log(`   skills ${skills.size} · agents ${agents.length} (${agents.join(', ')})`);
+  if (PLUGIN_MODE) {
+    console.log(`   source: claude.ai plugin ${PLUGIN_MODE.name} ${PLUGIN_MODE.version} (saved ${new Date(PLUGIN_MODE.mtime).toISOString().slice(0, 16).replace('T', ' ')})`);
+    console.log('   skills, agents and MCP servers: from the claude.ai plugins (every project, no copy) — newer ones arrive when the plugins are saved again on claude.ai and Claude Code is restarted');
+    console.log(`   rules + docs in the project: ${[...r.added, ...r.updated, ...r.same, ...r.keptLocal].length} files`);
+  } else {
+    console.log(`   source: ${src}${gitVersion(src) ? ` (${gitVersion(src)})` : ''}`);
+    console.log(`   skills ${skills.size} · agents ${agents.length} (${agents.join(', ')})`);
+  }
   console.log(`   files: +${r.added.length} new · ${r.updated.length} updated · ${r.same.length} unchanged${r.keptLocal.length ? ` · ${r.keptLocal.length} kept (you changed them here)` : ''}`);
   if (r.mcp.length) console.log(`   .mcp.json: added ${r.mcp.join(', ')} (fill keys later; .mcp.json is git-ignored)`);
   for (const f of r.keptLocal.slice(0, 15)) console.log(`   ✋ kept your version: ${f}   (--force to overwrite)`);
@@ -167,7 +212,7 @@ function report(target, src, r, dry) {
 
 function main() {
   if (!['inherit', 'update', 'status'].includes(cmd)) {
-    console.log('Usage: qa-kit.mjs inherit|update|status [project] [--all] [--source <dir>] [--pull] [--dry-run] [--force] [--prune]');
+    console.log('Usage: qa-kit.mjs inherit|update|status [project] [--all] [--source <dir>] [--from-plugins] [--pull] [--dry-run] [--force] [--prune]');
     process.exit(cmd ? 1 : 0);
   }
   const dry = flag('--dry-run');
@@ -176,13 +221,13 @@ function main() {
   for (const target of targets) {
     if (!fs.existsSync(target)) { console.error(`❌ Folder not found: ${target}`); process.exitCode = 1; continue; }
     const src = findSource(target);
-    if (!src) { console.error('❌ Source not found. Pass --source <Agent-AI-test folder or its windows/ | macos/ edition>.'); process.exitCode = 1; return; }
+    if (!src) { console.error('❌ Source not found: no Agent-AI-test repo and no agent-ai-test claude.ai plugin on this machine. Turn the plugins on (/plugin, claude.ai account), restart Claude Code, or pass --source <Agent-AI-test folder>.'); process.exitCode = 1; return; }
     const isKitRepo = (d) => fs.existsSync(path.join(d, 'windows', 'skills')) && fs.existsSync(path.join(d, 'macos', 'skills'));
-    if (isKitRepo(target) || isKitRepo(path.resolve(target, '..')) || path.resolve(target).startsWith(path.resolve(src, '..'))) { console.error(`❌ ${target} is inside the source repo itself — pick another project folder.`); process.exitCode = 1; continue; }
+    if (isKitRepo(target) || isKitRepo(path.resolve(target, '..')) || (!PLUGIN_MODE && path.resolve(target).startsWith(path.resolve(src, '..')))) { console.error(`❌ ${target} is inside the source repo itself — pick another project folder.`); process.exitCode = 1; continue; }
     if (cmd === 'status') {
       const man = readJson(path.join(target, MANIFEST), null);
       if (!man) { console.log(`${target}: not inherited yet (run /qa-kit-inherit there).`); continue; }
-      console.log(`📦 ${target}\n   source: ${man.source} (${man.sourceVersion || '-'})\n   updated: ${man.updatedAt}\n   files: ${Object.keys(man.files || {}).length}\n   source now: ${gitVersion(src) || '-'}`);
+      console.log(`📦 ${target}\n   source: ${man.edition || man.source} (${man.sourceVersion || '-'})\n   updated: ${man.updatedAt}\n   files: ${Object.keys(man.files || {}).length}\n   source now: ${PLUGIN_MODE ? `${PLUGIN_MODE.name} ${PLUGIN_MODE.version} · ${new Date(PLUGIN_MODE.mtime).toISOString().slice(0, 16)}` : gitVersion(src) || '-'}`);
       continue;
     }
     if (cmd === 'update' && !fs.existsSync(path.join(target, MANIFEST))) { console.log(`${target}: not inherited yet → running inherit.`); }

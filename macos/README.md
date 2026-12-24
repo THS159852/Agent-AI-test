@@ -1,5 +1,11 @@
 # QA Tester Agent System
 
+> **MacBook: claude.ai plugins only, no git clone.** Skills, agents and MCP come from the plugins
+> `playwright-runtest-evidences` and `agent-ai-test-macos` on the claude.ai account (turn on with `/plugin`). New version:
+> save the plugins again from Windows → restart Claude Code on the Mac. Project rules + docs: `/qa-kit-inherit` (once),
+> `/qa-kit-update` (after new versions). Agent: `claude --agent qa-orchestrator` or `/qa-orchestrator`.
+> install.sh / sync.sh here are only for a machine that has the repo (not used on the MacBook).
+
 One **Agent** receives requests and routes to the right **Skill**. No sub-agents.
 
 ## Architecture

@@ -17,8 +17,8 @@ mkdirSync(path.join(out, "agents"), { recursive: true });
 
 writeFileSync(path.join(out, ".claude-plugin", "plugin.json"), JSON.stringify({
   name: "agent-ai-test-macos",
-  version: "1.1.0",
-  description: "QA agent router and QA orchestrator (claude --agent qa-orchestrator) plus MCP servers for macOS: playwright-browser-check (prebuilt, uses installed Chrome, no npm install) and backlog-readonly (read-only Backlog). Skills are installed as separate plugins.",
+  version: "1.2.0",
+  description: "QA agent router and QA orchestrator (claude --agent qa-orchestrator) plus MCP servers for macOS: playwright-browser-check (prebuilt, uses installed Chrome, no npm install) and backlog-readonly (read-only Backlog). Skills are installed as separate plugins. Also carries the QA rules and docs that /qa-kit-inherit and /qa-kit-update copy into a project (MacBook: claude.ai only, no git clone).",
 }, null, 2) + "\n");
 
 // MCP servers. Reports/auth sessions go to the home folder (the plugin folder is a cache replaced on update).
@@ -54,4 +54,8 @@ const orchNote = "\n> **Plugin install (macOS):** start this agent with `claude 
   "`general-purpose` sub-agent with the skills requirement-analyzer → scope-analyzer → estimate-planner instead.\n";
 const oEnd = orch.indexOf("\n---", 4) + 4; // after the frontmatter
 writeFileSync(path.join(out, "agents", "qa-orchestrator.md"), orch.slice(0, oEnd) + "\n" + orchNote + orch.slice(oEnd));
+// Project files for /qa-kit-inherit and /qa-kit-update on the MacBook (no git clone there: the claude.ai plugins are
+// the only source): rules → <project>/.claude/rules, docs → <project>/docs.
+cpSync(path.join(edition, "config", "rules"), path.join(out, "config", "rules"), { recursive: true });
+cpSync(path.join(edition, "docs"), path.join(out, "docs"), { recursive: true });
 console.log("Plugin built →", out);

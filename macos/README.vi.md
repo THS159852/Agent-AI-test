@@ -1,5 +1,11 @@
 # Hệ thống QA Tester Agent
 
+> **MacBook: chỉ dùng bản kế thừa từ claude.ai, không clone Git.** Skill, agent và MCP đến từ 2 plugin
+> `playwright-runtest-evidences` và `agent-ai-test-macos` trên tài khoản claude.ai (bật bằng `/plugin`). Có bản mới:
+> lưu lại plugin từ Windows → mở lại Claude Code trên Mac. Rules + docs cho project: `/qa-kit-inherit` (1 lần),
+> `/qa-kit-update` (khi có bản mới). Agent: `claude --agent qa-orchestrator` hoặc `/qa-orchestrator`.
+> Các file install.sh / sync.sh trong folder này chỉ dành cho máy có repo (không dùng trên MacBook).
+
 **1 Agent** nhận yêu cầu và đẩy sang **Skill** phù hợp. Không dùng sub-agent.
 
 ## Kiến trúc

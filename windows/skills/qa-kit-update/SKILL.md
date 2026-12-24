@@ -10,6 +10,11 @@ disable-model-invocation: true
 Use after Agent-AI-test changed (new skill, fixed agent, updated rules). Reads `.claude/qa-kit.json` of the project
 (written by `/qa-kit-inherit`) to know the source and what it installed.
 
+MacBook (claude.ai plugins only, no git): first make sure the newest plugins are loaded (saved again on claude.ai →
+restart Claude Code), then this command refreshes the rules and docs of the project from the newest
+`agent-ai-test-macos` plugin; skills / agents / MCP need nothing (they come from the plugins). See qa-kit-inherit
+"MacBook". Never use `--pull` there.
+
 ## Steps
 
 1. Target = the folder in `$ARGUMENTS`, else the current working folder; `--all` = every project inherited on this
