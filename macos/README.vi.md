@@ -2,9 +2,10 @@
 
 > **MacBook: chỉ dùng bản kế thừa từ claude.ai, không clone Git.** Skill, agent và MCP đến từ 2 plugin
 > `playwright-runtest-evidences` và `agent-ai-test-macos` trên tài khoản claude.ai (bật bằng `/plugin`). Có bản mới:
-> lưu lại plugin từ Windows → mở lại Claude Code trên Mac. Rules + docs cho project: `/qa-kit-inherit` (1 lần),
-> `/qa-kit-update` (khi có bản mới). Agent: `claude --agent qa-orchestrator` hoặc `/qa-orchestrator`.
+> lưu lại plugin từ Windows → mở lại Claude Code trên Mac. Rules + docs cho project: `/playwright-runtest-evidences:qa-kit-inherit` (1 lần),
+> `/playwright-runtest-evidences:qa-kit-update` (khi có bản mới). Agent: `/playwright-runtest-evidences:qa-orchestrator`.
 > Các file install.sh / sync.sh trong folder này chỉ dành cho máy có repo (không dùng trên MacBook).
+> Mac khác clone từ GitHub, không dùng chung tài khoản claude.ai: xem mục "Máy khác clone từ GitHub" trong phần Cài đặt.
 
 **1 Agent** nhận yêu cầu và đẩy sang **Skill** phù hợp. Không dùng sub-agent.
 
@@ -162,6 +163,25 @@ Chỉ repo này (skill vào `~/.claude`):
 ```
 
 Checklist: [`docs/BACKLOG_MCP_SETUP.vi.md`](docs/BACKLOG_MCP_SETUP.vi.md)
+
+### Máy khác clone từ GitHub (không dùng chung tài khoản claude.ai)
+
+Máy không đăng nhập chung tài khoản claude.ai thì không nhận được plugin. Bản cập nhật chỉ đến qua GitHub. Claude Code đăng nhập bằng tài khoản nào cũng được. (MacBook dùng chung tài khoản thì xem ghi chú đầu trang: chỉ dùng plugin, không clone.)
+
+**Cài lần đầu**
+1. Có quyền đọc repo `vietlink-Sanh/skill-mcp-agent`, rồi clone về (ví dụ `~/Agent-AI-test`).
+2. Chạy 3 lệnh ở trên (`install.sh`, `setup-backlog.sh`, `verify-install.sh`) trong folder `macos`.
+3. Tự điền key Backlog vào `.mcp.json` của máy đó. File này không có trong Git.
+4. Mở project trong Claude Code, gõ `/qa-kit-inherit` để đưa rules và docs vào project.
+
+**Khi có bản mới**
+
+| Thay đổi | Làm gì |
+|---|---|
+| Rules và docs của project | Trong project gõ `/qa-kit-update --pull`. Lệnh tự `git pull` repo rồi làm mới project. Thêm `--all` để làm mới mọi project đã cài trên máy. |
+| Skill, agent, MCP | `git pull` (hoặc `/qa-kit-update --pull`), rồi chạy lại `./install.sh` (và `./install.sh -Target <project>` nếu đã cài vào project). Không cần chạy lại nếu skill được nối bằng symlink tới repo. |
+
+Sau khi cập nhật, mở session Claude Code mới để nạp skill mới. Lệnh có tên ngắn: `/qa-kit-inherit`, `/qa-kit-update`, `/qa-orchestrator`.
 
 ## Playwright Browser Check MCP
 

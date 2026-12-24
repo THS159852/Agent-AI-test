@@ -40,7 +40,9 @@ Everything lives in this repo — including `playwright-runtest-evidences` — s
 2. `node tools/sync-editions.mjs` — copies `skills/playwright-runtest-evidences` and the browser-check MCP to `macos/`,
    then checks that SKILL.md files, the router, docs and `.mcp.json.example` match (`--check` only checks).
 3. Commit and push.
-4. For machines that get the pack as claude.ai plugins (output in `plugins-build/`, git-ignored):
+4. For machines on the same claude.ai account (plugins; output in `../Agent-AI-test-plugins/`, outside the repo because
+   SavePlugin skips git-ignored files). Machines that clone the repo instead update with `/qa-kit-update --pull`
+   (see "Other machines that clone from GitHub" in the edition README):
    - `node windows/skills/playwright-runtest-evidences/scripts/build-plugin.js`
    - `node macos/plugin/build-plugin.mjs` (router + MCP servers)
    - `node tools/build-skill-plugin.mjs <skill-name> --version x.y.z` (any other QA skill)

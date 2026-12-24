@@ -9,3 +9,9 @@ Cập nhật bộ QA đã kế thừa: kéo bản mới nhất của agent, skil
 - **MacBook (claude.ai plugins only, no git clone):** with no repo on the machine the script uses plugin mode: skills,
   agents and MCP come from the plugins for every project (not copied); only rules (`.claude/rules/`) and docs
   (`docs/`) are copied from the newest `agent-ai-test-macos` plugin. No `git clone`, `--pull` or `--source` on the Mac.
+
+- **Other machines that clone from GitHub (not on the same claude.ai account), Windows or macOS:** no plugins; new
+  versions come only through GitHub. Type `/qa-kit-update --pull`: it runs `git pull` on the Agent-AI-test repo, then
+  refreshes the project's rules + docs (`--all` = every project on the machine). If skills/agents/MCP changed, run
+  `install.ps1` (Windows) or `install.sh` (macOS) again after the pull, unless the skills are junctions/symlinks to
+  the repo. Open a new Claude Code session so the new skills load.

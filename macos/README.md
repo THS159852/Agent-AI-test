@@ -2,9 +2,10 @@
 
 > **MacBook: claude.ai plugins only, no git clone.** Skills, agents and MCP come from the plugins
 > `playwright-runtest-evidences` and `agent-ai-test-macos` on the claude.ai account (turn on with `/plugin`). New version:
-> save the plugins again from Windows → restart Claude Code on the Mac. Project rules + docs: `/qa-kit-inherit` (once),
-> `/qa-kit-update` (after new versions). Agent: `claude --agent qa-orchestrator` or `/qa-orchestrator`.
+> save the plugins again from Windows → restart Claude Code on the Mac. Project rules + docs: `/playwright-runtest-evidences:qa-kit-inherit` (once),
+> `/playwright-runtest-evidences:qa-kit-update` (after new versions). Agent: `/playwright-runtest-evidences:qa-orchestrator`.
 > install.sh / sync.sh here are only for a machine that has the repo (not used on the MacBook).
+> Another Mac that clones from GitHub and is not on the same claude.ai account: see "Other machines that clone from GitHub" under Install.
 
 One **Agent** receives requests and routes to the right **Skill**. No sub-agents.
 
@@ -152,6 +153,25 @@ This repo only (skills into `~/.claude`):
 ```
 
 Checklist: [`docs/BACKLOG_MCP_SETUP.vi.md`](docs/BACKLOG_MCP_SETUP.vi.md) · [`docs/BACKLOG_MCP_SETUP.md`](docs/BACKLOG_MCP_SETUP.md)
+
+### Other machines that clone from GitHub (not on the same claude.ai account)
+
+A machine that is not signed in to the same claude.ai account gets no plugins. Updates reach it only through GitHub. Claude Code can be signed in with any account. (For the MacBook on the shared account, see the note at the top: plugins only, no clone.)
+
+**First install**
+1. Get read access to `vietlink-Sanh/skill-mcp-agent` and clone it (e.g. `~/Agent-AI-test`).
+2. Run the three commands above (`install.sh`, `setup-backlog.sh`, `verify-install.sh`) in the `macos` folder.
+3. Fill in the Backlog key in that machine's `.mcp.json` yourself. The file is not in Git.
+4. Open the project in Claude Code and type `/qa-kit-inherit` to add the rules and docs to the project.
+
+**When there is a new version**
+
+| What changed | What to do |
+|---|---|
+| Project rules and docs | In the project type `/qa-kit-update --pull`. It runs `git pull` on the repo, then refreshes the project. Add `--all` to refresh every project installed on the machine. |
+| Skills, agents, MCP | `git pull` (or `/qa-kit-update --pull`), then run `./install.sh` again (and `./install.sh -Target <project>` if you installed into a project). Not needed when the skills are symlinks to the repo. |
+
+Open a new Claude Code session after updating so the new skills load. Commands keep their short names: `/qa-kit-inherit`, `/qa-kit-update`, `/qa-orchestrator`.
 
 ## Playwright Browser Check MCP
 

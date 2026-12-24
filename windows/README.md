@@ -146,6 +146,25 @@ This repo only (skills into `~/.claude`):
 
 Checklist: [`docs/BACKLOG_MCP_SETUP.vi.md`](docs/BACKLOG_MCP_SETUP.vi.md) · [`docs/BACKLOG_MCP_SETUP.md`](docs/BACKLOG_MCP_SETUP.md)
 
+### Other machines that clone from GitHub (not on the same claude.ai account)
+
+A machine that is not signed in to the same claude.ai account gets no plugins. Updates reach it only through GitHub. Claude Code can be signed in with any account.
+
+**First install**
+1. Get read access to `vietlink-Sanh/skill-mcp-agent` and clone it (e.g. `F:\Agent-AI-test`).
+2. Run the three commands above (`install.ps1`, `setup-backlog.ps1`, `verify-install.ps1`) in the `windows` folder.
+3. Fill in the Backlog key in that machine's `.mcp.json` yourself. The file is not in Git.
+4. Open the project in Claude Code and type `/qa-kit-inherit` to add the rules and docs to the project.
+
+**When there is a new version**
+
+| What changed | What to do |
+|---|---|
+| Project rules and docs | In the project type `/qa-kit-update --pull`. It runs `git pull` on the repo, then refreshes the project. Add `--all` to refresh every project installed on the machine. |
+| Skills, agents, MCP | `git pull` (or `/qa-kit-update --pull`), then run `.\install.ps1` again (and `.\install.ps1 -Target "<project>"` if you installed into a project). Not needed when the skills are junctions to the repo. |
+
+Open a new Claude Code session after updating so the new skills load. Commands keep their short names: `/qa-kit-inherit`, `/qa-kit-update`, `/qa-orchestrator`.
+
 ## Playwright Browser Check MCP
 
 `.mcp.json` in this folder (created by the install script from `.mcp.json.example`) starts it with a **relative path** (`node agents/mcps/mcp-playwright-browser-check/dist/server.mjs`), so it works wherever the repo is cloned.

@@ -12,3 +12,9 @@ Cập nhật bộ QA đã kế thừa: kéo bản mới nhất của agent, skil
 
 - **Cập nhật cho MacBook:** trên Windows lưu lại plugin lên claude.ai → trên Mac thoát và mở lại Claude Code (plugin tự
   về bản mới) → gõ `/qa-kit-update` trong project để làm mới rules + docs.
+
+- **Máy khác clone từ GitHub (không dùng chung tài khoản claude.ai), Windows hoặc macOS:** không có plugin, bản mới
+  chỉ đến qua GitHub. Gõ `/qa-kit-update --pull`: lệnh tự `git pull` repo Agent-AI-test rồi làm mới rules + docs
+  của project (`--all` = mọi project trên máy). Nếu bản mới có thay đổi skill/agent/MCP, chạy lại `install.ps1`
+  (Windows) hoặc `install.sh` (macOS) sau khi pull, trừ khi skill được nối bằng junction/symlink tới repo. Mở session
+  Claude Code mới để nạp skill mới.

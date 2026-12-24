@@ -156,6 +156,25 @@ Chỉ repo này (skill vào `~/.claude`):
 
 Checklist: [`docs/BACKLOG_MCP_SETUP.vi.md`](docs/BACKLOG_MCP_SETUP.vi.md)
 
+### Máy khác clone từ GitHub (không dùng chung tài khoản claude.ai)
+
+Máy không đăng nhập chung tài khoản claude.ai thì không nhận được plugin. Bản cập nhật chỉ đến qua GitHub. Claude Code đăng nhập bằng tài khoản nào cũng được.
+
+**Cài lần đầu**
+1. Có quyền đọc repo `vietlink-Sanh/skill-mcp-agent`, rồi clone về (ví dụ `F:\Agent-AI-test`).
+2. Chạy 3 lệnh ở trên (`install.ps1`, `setup-backlog.ps1`, `verify-install.ps1`) trong folder `windows`.
+3. Tự điền key Backlog vào `.mcp.json` của máy đó. File này không có trong Git.
+4. Mở project trong Claude Code, gõ `/qa-kit-inherit` để đưa rules và docs vào project.
+
+**Khi có bản mới**
+
+| Thay đổi | Làm gì |
+|---|---|
+| Rules và docs của project | Trong project gõ `/qa-kit-update --pull`. Lệnh tự `git pull` repo rồi làm mới project. Thêm `--all` để làm mới mọi project đã cài trên máy. |
+| Skill, agent, MCP | `git pull` (hoặc `/qa-kit-update --pull`), rồi chạy lại `.\install.ps1` (và `.\install.ps1 -Target "<project>"` nếu đã cài vào project). Không cần chạy lại nếu skill được nối bằng junction tới repo. |
+
+Sau khi cập nhật, mở session Claude Code mới để nạp skill mới. Lệnh có tên ngắn: `/qa-kit-inherit`, `/qa-kit-update`, `/qa-orchestrator`.
+
 ## Playwright Browser Check MCP
 
 `.mcp.json` trong folder này (script install tạo từ `.mcp.json.example`) khởi động MCP bằng **đường dẫn tương đối** (`node agents/mcps/mcp-playwright-browser-check/dist/server.mjs`), nên clone về đâu cũng chạy được.
