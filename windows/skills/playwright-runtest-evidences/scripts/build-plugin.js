@@ -4,7 +4,8 @@
  * Maintainer script: build the Claude Code plugin version of this skill.
  *
  *   node scripts/build-plugin.js [outDir]
- *   default outDir: <Agent-AI-test>/plugins-build/playwright-runtest-evidences   (git-ignored)
+ *   default outDir: <Agent-AI-test>/../Agent-AI-test-plugins/playwright-runtest-evidences — OUTSIDE the repo: SavePlugin
+ *   skips git-ignored files (the old git-ignored plugins-build/ sent only plugin.json to claude.ai)
  *
  * Layout produced:
  *   <outDir>/.claude-plugin/plugin.json
@@ -19,7 +20,7 @@ const path = require('path');
 
 const NAME = 'playwright-runtest-evidences';
 const skillDir = path.join(__dirname, '..');
-const outDir = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(skillDir, '..', '..', '..', 'plugins-build', NAME));
+const outDir = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(skillDir, '..', '..', '..', '..', 'Agent-AI-test-plugins', NAME));
 const pkg = require(path.join(skillDir, 'package.json'));
 // --bump: next patch version (1.5.0 → 1.5.1) written back to package.json, so every save to claude.ai has its own
 // number and the MacBook can see in Manage Plugins whether it already has the newest one
