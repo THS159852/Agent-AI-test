@@ -15,10 +15,12 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(path.join(out, ".claude-plugin"), { recursive: true });
 mkdirSync(path.join(out, "agents"), { recursive: true });
 
-// --bump: next patch version written back into this script, so each save to claude.ai shows a new number on the Mac
+// --bump: next version written back into this script, so each save to claude.ai shows a new number on the Mac.
+// User rule: the patch goes up to 10, then the minor moves on (1.2.10 → 1.3.0).
+const nextVersion = (v) => { const [a, b, c] = v.split(".").map(Number); return c >= 10 ? `${a}.${b + 1}.0` : `${a}.${b}.${c + 1}`; };
 let VERSION = "1.2.3";
 if (process.argv.includes("--bump")) {
-  VERSION = VERSION.replace(/(\d+)$/, (n) => String(Number(n) + 1));
+  VERSION = nextVersion(VERSION);
   const self = fileURLToPath(import.meta.url);
   writeFileSync(self, readFileSync(self, "utf8").replace(/let VERSION = "[^"]+";/, `let VERSION = "${VERSION}";`));
   console.log(`Version → ${VERSION}`);

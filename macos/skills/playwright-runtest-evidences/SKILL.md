@@ -331,7 +331,7 @@ stop and do not mark them BLOCKED just because the wording is short:
 - **Test data = fixed, meaningful English values** that look like real input — never random strings, timestamps, UUIDs
   or "asdf/test123". Use the testcase's test data when given. Same data on every rerun.
 - Type the data the test creates with `ev.fillData()`: it appends the marker **VL Test** in a form the field accepts
-  (text "Customer feedback about delivery VL Test", email "john.smith.vltest@example.com", URL ".../vl-test";
+  (the marker goes FIRST — user rule, same as bulk / CMS data: text "VL Test Customer feedback about delivery", email "vltest.john.smith@example.com", URL "https://example.com/vl-test/…";
   number/tel/date/pattern fields keep a valid plain value; maxlength respected). Use plain `ev.fill()` only for login
   credentials, search keys and values that must match existing data.
 - **Length / boundary tests** (max-1, max, max+1, very long text): `ev.fillLength(locator, n, { label })` types
@@ -445,7 +445,7 @@ page, app, "displayed to users"…) — whether the data comes from the CMS, an 
 
 | Target | Helper |
 |---|---|
-| Record created in the CMS is in the CMS list (row found, column by column) | `ev.expectListItem(list, 'Title VL Test', { columns: { Title, Status, … }, search })` |
+| Record created in the CMS is in the CMS list (row found, column by column) | `ev.expectListItem(list, 'VL Test Title', { columns: { Title, Status, … }, search })` |
 | Data shown on the Frontend | `const front = await tc.openPage('/news', { fresh: true })` (guest; full URL for another site), `const f = ev.onPage(front)` |
 | API of the Frontend returns the data (payload + response) | `f.captureApi('/api/…', () => f.goto(...), { expect: [{ path: 'response.body.data', hasItem: { title, status } }] })` |
 | Data displayed correctly, no UI error | `f.checkDisplay(scope, { texts: [values] })` (visible, no undefined/null/NaN/[object Object]/Invalid Date/{{ }}/&lt;/broken encoding, no broken image, not cut off, no horizontal overflow) + `f.expectNoPageErrors()` (console error, JS exception, failed request, HTTP 4xx/5xx → `page-errors.txt`) |
@@ -522,7 +522,7 @@ A testcase that FAILs once is stopped and gets a bug report right away (no autom
     testcase (e.g. "After the fix: when all cookies are deleted and the cache is cleared, no request is sent to Outbrain."),
     then the **Check when retesting** list — every point to verify
     again by hand, one line each, tagged `[FE]` / `[API]` / `[DB]` / `[AWS]` / `[Email]` (e.g.
-    `- [DB] news table has the record "Spring campaign VL Test" with status = published`). The failed point is marked `← NG`.
+    `- [DB] news table has the record "VL Test Spring campaign" with status = published`). The failed point is marked `← NG`.
   - Keep every heading, image line and the format. Do not touch other attempts.
 - **Retest still FAIL (`bug_2_retest`, `bug_3_retest` …) = no new ticket.** Its txt is a **comment for the ticket logged at
   bug_1** (the TICKET line shows that title), short — only that the bug is still there + the evidence, not a ticket:
@@ -536,7 +536,7 @@ A testcase that FAILs once is stopped and gets a bug report right away (no autom
 
 ### 5k. Email / notification — only when the testcase expects an email
 
-`await ev.checkEmail({ to, subject, contains: ['Anna Nguyen VL Test'], timeout: 60000 })` reads the test mailbox of
+`await ev.checkEmail({ to, subject, contains: ['VL Test Anna Nguyen'], timeout: 60000 })` reads the test mailbox of
 the environment (Mailpit or MailHog API; URL from `createRun({ mailUrl })` / env `RUNTEST_MAIL_URL` — ask the user if
 unknown, no URL → BLOCKED). Only emails received after the testcase started count; waits until it arrives (timeout →
 FAIL). Evidence: the email rendered as an image + `email_<n>.html/.txt`. Other mailboxes (Gmail…): open them with
@@ -805,7 +805,7 @@ Testcases not run (CNT / Q&A / Retest / BLOCKED from the status) and pre-blocked
 `video` (default true), `videoMode` (`'auto'` default: Playwright video if ffmpeg exists, else Chrome screencast | `'native'` | `'screencast'`),
 `languages` (`['ja', 'en', 'vi']` — every testcase runs per language, 5l), `languageSwitch` (`'locale'` | `{ query }` | `{ path }` | `{ cookie }` | `{ localStorage }` | `'ui'`), `retries` (default `{ timeout: 5, fail: 2 }`), `redo` (with `resume`: cases whose script was fixed), `scriptCheck` (trial run, 5o), `only` (`['TC_ID']` — run these cases only), `caseScripts` (default true, 5p), `scriptPrelude` (shared code for saved scripts), `scriptCheckTimeout` (default 8000 ms),
 `caption` (default true), `speed` (default 1.5 = pauses ÷ 1.5; 1 = old pace, 1.25 = a little slower), `highlightMs` (default 700 ÷ speed, at least 350 ms),
-`testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000), `keyPrompt` (default true — key form when a DB / AWS key expires mid-run; `false` = BLOCKED), `keyPromptTimeoutMs` (default 900000),
+`testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `testDataPosition` (`'prefix'` default — "VL Test …" \| `'suffix'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000), `keyPrompt` (default true — key form when a DB / AWS key expires mid-run; `false` = BLOCKED), `keyPromptTimeoutMs` (default 900000),
 `bugReports` (default true), `testReport` (default true), `resultFormat` (`'auto'` = template columns when the file is the company template, `'columns'` = always extra columns), `maskSecrets` (default true), `rerun` (`'failed'` \| result folder), `resume` (`true` \| result folder), `compare` / `visualDiff` (default true), `visualDiffThreshold` (default 0.002), `testcaseSuggestions` / `evidenceExcel` (default true), `mailUrl` (Mailpit / MailHog), `devices` / `orientations` (mobile / tablet — see playwright-mobile-evidences),
 `db` (default DB connection name for `ev.sql`), `aws: { profile, region }` (defaults for `ev.aws`), `overlayMs` (how long API/DB/AWS evidence stays on screen in the video, default 1500; 0 = no overlay).
 To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'msedge'`, or `executablePath`).
@@ -843,7 +843,7 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 | `expectNoPageErrors({ since: 'step'\|'case', ignore })` | no console error / JS exception / failed request / HTTP ≥ 400 on the testcase pages |
 | `compareData(title, sources, fields)` | same values across CMS / API / UI / DB — comparison table image + json |
 | `timeline(text)` | add an event to the testcase AWS timeline |
-| check op `hasItem` | `{ path: 'response.body.data', hasItem: { title: 'X VL Test' } }` — array contains an item with these fields |
+| check op `hasItem` | `{ path: 'response.body.data', hasItem: { title: 'VL Test X' } }` — array contains an item with these fields |
 | `uploadTestFiles({ allowed, maxBytes, minBytes, rejected, samples })` | generate + validate upload files (allowed / refused formats + edge cases) → `[{ name, path, expect, reason }]` |
 | `checkUploads(input, files, { accepted, rejected, observe, before, after, reset })` | upload each file, compare accepted/rejected with the expectation, screenshot per file |
 | `expectErrorMessage(message, { field, value, submit, errors, notSaved })` | error-message testcase on UI/CMS: message shown, data not saved |

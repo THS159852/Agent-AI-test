@@ -150,12 +150,12 @@ async function build(ext, renderPage) {
     case 'bmp': return bmp();
     case 'svg': return svg();
     case 'pdf': return pdf();
-    case 'docx': return docx('Product description VL Test');
-    case 'xlsx': return xlsx([['id', 'name'], ['1', 'Michael Johnson VL Test']]);
+    case 'docx': return docx('VL Test Product description');
+    case 'xlsx': return xlsx([['id', 'name'], ['1', 'VL Test Michael Johnson']]);
     case 'zip': return zip([['readme_vltest.txt', 'VL Test archive\n']]);
-    case 'txt': return Buffer.from('Upload test file VL Test\n');
-    case 'csv': return Buffer.from('id,name,email\n1,Michael Johnson VL Test,michael.johnson.vltest@example.com\n');
-    case 'json': return Buffer.from('{ "name": "Michael Johnson VL Test" }\n');
+    case 'txt': return Buffer.from('VL Test upload test file\n');
+    case 'csv': return Buffer.from('id,name,email\n1,VL Test Michael Johnson,vltest.michael.johnson@example.com\n');
+    case 'json': return Buffer.from('{ "name": "VL Test Michael Johnson" }\n');
     case 'html': return Buffer.from('<!doctype html><title>VL Test</title><p>VL Test</p>\n');
     case 'php': return Buffer.from("<?php echo 'VL Test'; ?>\n");
     case 'js': return Buffer.from("console.log('VL Test');\n");

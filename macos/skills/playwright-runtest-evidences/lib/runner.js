@@ -1259,7 +1259,7 @@ class StepEvidence {
       maxLength: e.maxLength > 0 ? e.maxLength : Number(e.getAttribute('maxlength')) || 0,
       pattern: e.getAttribute('pattern') || '', inputmode: e.getAttribute('inputmode') || '',
     }));
-    const typed = tagTestValue(value, info, sfx);
+    const typed = tagTestValue(value, info, sfx, this.tc.run.opts.testDataPosition || 'prefix');
     await this.fill(locator, typed, { label });
     this._entered(`${label}: ${typed}`);
     return typed;

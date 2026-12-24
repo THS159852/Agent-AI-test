@@ -76,9 +76,9 @@ module.exports = function install({ CaseRun, StepEvidence, backend, hl, BlockedE
    * The record created in the CMS is in the list: finds the row containing `match` (e.g. the VL Test title),
    * highlights it and checks the columns. Tables map columns by header text; other lists check that the row
    * contains each value.
-   *   await ev.expectListItem(page.locator('table'), 'Spring campaign VL Test', {
-   *     columns: { Title: 'Spring campaign VL Test', Status: 'Published', Category: 'News' },
-   *     search: { input: page.getByPlaceholder('Search'), value: 'Spring campaign VL Test' } });
+   *   await ev.expectListItem(page.locator('table'), 'VL Test Spring campaign', {
+   *     columns: { Title: 'VL Test Spring campaign', Status: 'Published', Category: 'News' },
+   *     search: { input: page.getByPlaceholder('Search'), value: 'VL Test Spring campaign' } });
    */
   S.expectListItem = async function expectListItem(list, match, { columns = {}, row: rowSelector, search, timeout = 15000, description } = {}) {
     timeout = Math.round(timeout * ((this.tc && this.tc.timeoutScale) || 1));   // longer waits on a retry
@@ -130,7 +130,7 @@ module.exports = function install({ CaseRun, StepEvidence, backend, hl, BlockedE
    *  - no placeholder or garbage text (undefined, null, NaN, [object Object], Invalid Date, {{ }}, &lt;, Ã…)
    *  - no broken image; expected values are not cut off (overflow/ellipsis); no horizontal page overflow
    * Problems are outlined in red in the screenshot.
-   *   await ev.checkDisplay(page.locator('article'), { texts: ['Spring campaign VL Test', '2026/12/25'] });
+   *   await ev.checkDisplay(page.locator('article'), { texts: ['VL Test Spring campaign', '2026/12/25'] });
    */
   S.checkDisplay = async function checkDisplay(scope, { texts = [], allowTruncated = false, ignore = [], label = 'Displayed data', fullPage = false } = {}) {
     const root = scope || this.page.locator('body');

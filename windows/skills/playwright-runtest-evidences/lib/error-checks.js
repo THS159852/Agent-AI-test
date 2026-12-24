@@ -80,7 +80,7 @@ module.exports = function install({ Run, StepEvidence, hl, BlockedError, Verific
       const [kind, field, n] = String(c.kind || 'custom').split(':');
       let why = c.why || '';
       if (kind === 'missing' && body) { delete body[field]; why = why || `"${field}" missing`; }
-      else if (kind === 'wrongType' && body) { body[field] = typeof body[field] === 'number' ? 'not a number VL Test' : 12345; why = why || `"${field}" wrong type`; }
+      else if (kind === 'wrongType' && body) { body[field] = typeof body[field] === 'number' ? 'VL Test not a number' : 12345; why = why || `"${field}" wrong type`; }
       else if (kind === 'tooLong' && body) { body[field] = require('./test-data').lengthText(Number(n) + 1); why = why || `"${field}" longer than ${n}`; }
       else if (kind === 'noAuth') { for (const k of Object.keys(spec.headers || {})) if (/authorization|token|cookie|api[-_]?key/i.test(k)) delete spec.headers[k]; why = why || 'no authentication'; }
       else if (kind === 'empty') { spec.json = {}; why = why || 'empty body'; }

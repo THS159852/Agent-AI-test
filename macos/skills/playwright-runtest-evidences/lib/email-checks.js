@@ -3,7 +3,7 @@
  * Email / notification check — only when the testcase expects an email (registration, order, reset password…).
  *
  *   await ev.checkEmail({ to: 'anna.vltest@example.com', subject: 'Registration completed',
- *     contains: ['Anna Nguyen VL Test', 'Order No.'], timeout: 60000 });
+ *     contains: ['VL Test Anna Nguyen', 'Order No.'], timeout: 60000 });
  *
  * Reads the test mailbox of the environment:
  *   - Mailpit   (dev catcher, API /api/v1)   url e.g. http://localhost:8025

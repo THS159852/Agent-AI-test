@@ -139,14 +139,14 @@ Key AWS tạm thời hoặc mật khẩu / token DB (PostgreSQL, MySQL…) thư�
 - **Bước thiếu hoặc khó hiểu:** AI mở màn hình, đọc DOM để tìm field, block, dropdown, lịch chọn ngày, button rồi tự làm
   bước còn thiếu. Kết quả mong đợi giữ đúng như testcase; đúng → **PASS**, và report ghi rõ các thao tác **"Inferred"**
   (tự suy ra) để bạn xem lại. Chỉ BLOCKED khi trên trang không có cách làm.
-- **Dữ liệu test:** giá trị cố định, **tiếng Anh có nghĩa**, giống dữ liệu thật — không random. Mọi ô AI nhập dữ liệu đều có
+- **Dữ liệu test:** giá trị cố định, **tiếng Anh có nghĩa**, giống dữ liệu thật — không random. Mọi ô AI nhập dữ liệu đều **bắt đầu bằng**
   dấu **VL Test** theo dạng ô cho phép:
 
   | Loại ô | Ví dụ |
   |---|---|
-  | Chữ (tên, tiêu đề, địa chỉ, ghi chú…) | `Customer feedback about delivery VL Test` |
-  | Email | `john.smith.vltest@example.com` |
-  | URL | `https://example.com/shop/vl-test` |
+  | Chữ (tên, tiêu đề, địa chỉ, ghi chú…) | `VL Test Customer feedback about delivery` |
+  | Email | `vltest.john.smith@example.com` |
+  | URL | `https://example.com/vl-test/shop` |
   | Số, số điện thoại, ngày, mã có định dạng | giá trị hợp lệ, không thêm chữ (ô không nhận chữ) |
 
   Ô đăng nhập và ô tìm dữ liệu có sẵn không thêm VL Test.

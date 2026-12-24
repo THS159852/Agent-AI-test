@@ -1,11 +1,12 @@
 'use strict';
 /**
- * Test-data tagging: every value the run types into the app carries the marker "VL Test" (so test records are easy to
- * find and clean up), in a form the field accepts.
+ * Test-data tagging: every value the run types into the app STARTS with the marker "VL Test" (user rule, same as the
+ * bulk data and the CMS data), so test records are easy to find and trace, in a form the field accepts.
  *
- *   free text (name, title, address, note…)  "Customer feedback about delivery"  → "Customer feedback about delivery VL Test"
- *   email                                     "john.smith@example.com"            → "john.smith.vltest@example.com"
- *   url                                       "https://example.com/shop"          → "https://example.com/shop/vl-test"
+ *   free text (name, title, address, note…)  "Customer feedback about delivery"  → "VL Test Customer feedback about delivery"
+ *   email                                     "john.smith@example.com"            → "vltest.john.smith@example.com"
+ *   url                                       "https://example.com/shop"          → "https://example.com/vl-test/shop"
+ * position 'suffix' (createRun({ testDataPosition: 'suffix' })) puts the marker at the end instead (old behaviour).
  *   number / tel / date / time / range / color, numeric inputmode, a pattern the tagged value breaks,
  *   password, hidden                          → unchanged (the field cannot hold the marker)
  * maxlength: the base text is shortened so the marker still fits; a field too short for it keeps the plain value.
@@ -25,7 +26,8 @@ function patternOk(pattern, v) {
 }
 
 /** info: { tag, type, maxLength, pattern, inputmode } of the target element. */
-function tagTestValue(value, info = {}, suffix = DEFAULT_SUFFIX) {
+function tagTestValue(value, info = {}, suffix = DEFAULT_SUFFIX, position = 'prefix') {
+  const pre = position !== 'suffix';
   const v = String(value);
   if (!suffix || !v || alreadyTagged(v, suffix)) return v;
   const type = String(info.type || '').toLowerCase();
@@ -34,18 +36,18 @@ function tagTestValue(value, info = {}, suffix = DEFAULT_SUFFIX) {
   let out;
   if (type === 'email' || (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !info.tag)) {
     const at = v.lastIndexOf('@');
-    out = at > 0 ? `${v.slice(0, at)}.${word}${v.slice(at)}` : v;
+    out = at > 0 ? (pre ? `${word}.${v}` : `${v.slice(0, at)}.${word}${v.slice(at)}`) : v;
   } else if (type === 'url') {
-    try { const u = new URL(v); u.pathname = `${u.pathname.replace(/\/$/, '')}/${slug}`; out = u.toString(); } catch (_) { out = v; }
+    try { const u = new URL(v); u.pathname = pre ? `/${slug}${u.pathname === '/' ? '' : u.pathname}` : `${u.pathname.replace(/\/$/, '')}/${slug}`; out = u.toString(); } catch (_) { out = v; }
   } else if (NO_TAG_TYPES.has(type) || ['numeric', 'decimal', 'tel'].includes(String(info.inputmode || '').toLowerCase())) {
     return v;
   } else {
-    out = `${v} ${suffix}`;
+    out = pre ? `${suffix} ${v}` : `${v} ${suffix}`;
     const max = Number(info.maxLength) || 0;
     if (max > 0 && out.length > max) {
       const room = max - suffix.length - 1;
       if (room < 1) return v;
-      out = `${v.slice(0, room).trimEnd()} ${suffix}`;
+      out = pre ? `${suffix} ${v.slice(0, room).trimEnd()}` : `${v.slice(0, room).trimEnd()} ${suffix}`;
     }
   }
   if (Number(info.maxLength) > 0 && out.length > Number(info.maxLength)) return v;

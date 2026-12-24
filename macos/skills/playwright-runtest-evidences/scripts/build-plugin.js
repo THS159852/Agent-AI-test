@@ -22,12 +22,14 @@ const NAME = 'playwright-runtest-evidences';
 const skillDir = path.join(__dirname, '..');
 const outDir = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(skillDir, '..', '..', '..', '..', 'Agent-AI-test-plugins', NAME));
 const pkg = require(path.join(skillDir, 'package.json'));
-// --bump: next patch version (1.5.0 → 1.5.1) written back to package.json, so every save to claude.ai has its own
-// number and the MacBook can see in Manage Plugins whether it already has the newest one
+// --bump: next version written back to package.json, so every save to claude.ai has its own number and the MacBook
+// can see in Manage Plugins whether it already has the newest one. User rule: the patch goes up to 10, then the minor
+// moves on (1.5.9 → 1.5.10 → 1.6.0 … 1.6.10 → 1.7.0).
+const nextVersion = (v) => { const [a, b, c] = v.split('.').map(Number); return c >= 10 ? `${a}.${b + 1}.0` : `${a}.${b}.${c + 1}`; };
 if (process.argv.includes('--bump')) {
   const pj = path.join(skillDir, 'package.json');
   const p = JSON.parse(fs.readFileSync(pj, 'utf8'));
-  p.version = p.version.replace(/(\d+)$/, (n) => String(Number(n) + 1));
+  p.version = nextVersion(p.version);
   fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n');
   pkg.version = p.version;
   console.log(`Version → ${p.version}`);
