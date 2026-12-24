@@ -71,6 +71,30 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
 - Không nhập trong 10 phút → các testcase báo **BLOCKED**.
 - Link `localhost`: chỉ hỏi khi trang thật sự đòi Basic Auth. Màn hình login của web (form đăng nhập của ứng dụng) là một phần của các bước testcase, không phải Basic Auth.
 
+### Key AWS: nhập trong Chrome, không cần assume role trước
+
+- Khối key SRE gửi (`export AWS_ACCESS_KEY_ID=…` … `export AWS_SECURITY_TOKEN=…`) **chính là key tạm thời của role
+  đã assume**, nên không có bước assume role riêng.
+- Không cần chuẩn bị gì: tới bước AWS đầu tiên, nếu máy chưa có key, Chrome mở form **"Nhập AWS key (assume role)"**.
+  Dán nguyên khối rồi nhấn **Enter**. Form tự chạy `aws sts get-caller-identity`, hiện ARN `assumed-role/<TênRole>`,
+  rồi run chạy tiếp. Các case sau dùng lại key đó; hết hạn thì form hỏi lại.
+- Không cần `export` trong Terminal, không gửi key qua chat. Key chỉ giữ trong bộ nhớ của lần chạy.
+- Máy đã có credentials (ví dụ `aws sso login`, profile trong `~/.aws/config`) thì run dùng luôn, không mở form.
+
+### Kết nối DB: nhập trong Chrome lần đầu
+
+- Mỗi dự án / môi trường đặt một **tên kết nối**, ví dụ `nikkol-stg`.
+- Tới bước DB đầu tiên, nếu chưa có thông tin, Chrome mở form **"Kết nối DB"**: Loại DB (PostgreSQL / MySQL /
+  MariaDB), IP, Port, Tên DB, User, Password / token, SSL. Có DBeaver thì chọn kết nối để tự điền IP / Port / Tên DB
+  (không lấy user / password của DBeaver).
+- Nhấn **Enter**: kết nối được kiểm tra (`SELECT 1`), sai thì hỏi lại (giữ nguyên những gì đã điền, trừ password).
+- **Lưu ở đâu:** IP, port, tên DB, loại DB, user, SSL lưu vào file kết nối trên máy này:
+  - Windows: `C:\Users\<tên user>\.playwright-runtest-evidences\db-<tên kết nối>.env`
+  - macOS: `/Users/<tên user>/.playwright-runtest-evidences/db-<tên kết nối>.env`
+  File nằm ngoài repo và project, không đồng bộ qua Git / plugin. **Password / token không lưu** (`DB_PASSWORD`
+  luôn trống), chỉ giữ trong bộ nhớ của lần chạy.
+- Lần chạy sau: form đã điền sẵn, chỉ cần nhập password. Password đổi / hết hạn giữa chừng: form hỏi lại.
+
 ### Key AWS / database hết hạn giữa chừng
 
 Key AWS tạm thời hoặc mật khẩu / token DB (PostgreSQL, MySQL…) thường hết hạn khoảng 1 tiếng sau khi dùng:

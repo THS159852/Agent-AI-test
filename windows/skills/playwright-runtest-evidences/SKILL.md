@@ -112,7 +112,16 @@ Rules:
   UI calls (`browser_network_requests`) for the API checks.
 
 **Database (user types the connection, the agent never sees it):**
-1. Ask the user for a short connection name (e.g. `stg`), then run
+0. Default: just pick a short connection name per project / environment (e.g. `nikkol-stg`) and pass it
+   (`createRun({ db: 'nikkol-stg' })`). At the **first DB step** with no profile or no password, the run opens the
+   **DB form in Chrome**: DB type (PostgreSQL / MySQL / MariaDB), IP, port, DB name, user, password / token, SSL — IP /
+   port / DB name can be taken from a DBeaver connection (never the DBeaver credentials). It is checked with `SELECT 1`
+   (wrong → asked again, what was typed is kept except the password), the step runs again and the run goes on.
+   **IP, port, DB name, type, user, SSL are saved** in `~/.playwright-runtest-evidences/db-<name>.env` (this machine
+   only, outside the repo / project) so the next run only asks for the password; **the password / token is never
+   saved** (memory of the run only; `DB_PASSWORD` stays empty). Password rejected / expired later → the same form
+   asks again (pre-filled). Never ask for DB details or passwords in the chat.
+1. Or prepare the profile file yourself: ask the user for a short connection name (e.g. `stg`), then run
    `node "$SKILL_DIR/scripts/db-profile.js" init <name>` — it creates `~/.playwright-runtest-evidences/db-<name>.env`
    and prints its path + the command to open it (`open -e …` on macOS, `notepad …` on Windows).
 2. Ask the user to fill in **DB_ENGINE (mysql | postgres), DB_HOST (IP), DB_PORT, DB_USER, DB_PASSWORD, DB_NAME**
@@ -123,13 +132,18 @@ Rules:
 4. If the DB is reachable only through an SSH tunnel/bastion, the user must open the tunnel themselves and put the
    local forwarded host/port in the profile.
 
-**AWS (user assumes the role, the skill uses it):**
-1. Ask the user to assume the role **before** the run, in a way visible to this session:
+**AWS (the role's temporary key — the SRE export block — entered in Chrome, or credentials already on the machine):**
+0. Default, nothing to prepare: at the **first AWS step** with no credentials on the machine, the run opens the key
+   form in Chrome ("Nhập AWS key (assume role)"). The user pastes the block the SRE sent (`export AWS_ACCESS_KEY_ID=…`
+   … `export AWS_SECURITY_TOKEN=…` — temporary credentials of the assumed role) and presses Enter; the form runs
+   `aws sts get-caller-identity` (= step 2 of the SRE flow), shows the `assumed-role/<Role>` ARN, and the run goes on.
+   Every later case of the run uses it; when it expires the form asks again. Memory only, never stored. Never ask
+   the user to export it in a terminal or paste it in the chat.
+1. Or the user prepares credentials **before** the run, in a way visible to this session:
    - an AWS profile with `role_arn` / SSO in `~/.aws/config` (then pass `aws: { profile: '<name>' }` to `createRun`), or
    - export the temporary credentials in a terminal and start Claude Code **from that terminal**.
 2. The run calls `aws sts get-caller-identity` first; the assumed role ARN is shown on every AWS evidence and in the
-   report. No valid credentials at all → the AWS steps are **BLOCKED** ("assume the role first"); ask the user to
-   assume the role, then re-run.
+   report. `keyPrompt: false` and no valid credentials → the AWS steps are **BLOCKED** ("assume the role first").
 
 **Key expired during the run (AWS temporary keys, DB passwords / tokens that expire ~1 h after use) — automatic:**
 - Only when AWS or the database **really answers "expired" / "authentication failed"** for the key in use (ExpiredToken,

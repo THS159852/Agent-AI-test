@@ -84,8 +84,9 @@ function loadProfile(conn) {
     label = conn.label || `${conn.host}/${conn.database}`;
   } else {
     const st = profileStatus(conn);
-    if (!st.exists) throw Object.assign(new Error(`DB connection "${conn}" is not set up. Fill in ${st.file} (create it with: node scripts/db-profile.js init ${conn})`), { blocked: true });
-    if (st.missing.length) throw Object.assign(new Error(`DB connection "${conn}" is missing: ${st.missing.join(', ')} (file ${st.file})`), { blocked: true });
+    // keyMissing → the run opens the DB form in Chrome (lib/key-prompt.js) instead of BLOCKED
+    if (!st.exists) throw Object.assign(new Error(`DB connection "${conn}" is not set up. Fill in ${st.file} (create it with: node scripts/db-profile.js init ${conn})`), { blocked: true, keyMissing: true });
+    if (st.missing.length) throw Object.assign(new Error(`DB connection "${conn}" is missing: ${st.missing.join(', ')} (file ${st.file})`), { blocked: true, keyMissing: true });
     e = readEnvFile(st.file);
     label = conn;
   }
@@ -95,6 +96,54 @@ function loadProfile(conn) {
     database: e.DB_NAME, ssl: /^(1|true|yes|on|require)$/i.test(String(e.DB_SSL || '')),
     label: `${label} (${engine} ${e.DB_HOST}:${e.DB_PORT || ''}/${e.DB_NAME || ''})`,
   };
+}
+
+/** Non-secret fields of a profile, to pre-fill the DB form (the password is never returned). */
+function profileFields(name) {
+  const f = profilePath(name);
+  if (!fs.existsSync(f)) return {};
+  const e = readEnvFile(f);
+  return { engine: e.DB_ENGINE || '', host: e.DB_HOST || '', port: e.DB_PORT || '', database: e.DB_NAME || '', user: e.DB_USER || '', ssl: /^(1|true|yes|on|require)$/i.test(String(e.DB_SSL || '')) };
+}
+
+/**
+ * Save what the user typed in the DB form — everything EXCEPT the password (DB_PASSWORD stays empty: the password /
+ * token lives only in the memory of the run, and an expired one is not kept in the file either).
+ */
+function saveProfileFields(name, v) {
+  fs.mkdirSync(PROFILE_DIR, { recursive: true });
+  const text = ['# Database connection for playwright-runtest-evidences — saved from the DB form of a run. Keep this file private.',
+    '# DB_PASSWORD stays empty on purpose: the run asks for the password / token in Chrome (memory only, never stored).',
+    `DB_ENGINE=${v.engine || 'mysql'}`, `DB_HOST=${v.host || ''}`, `DB_PORT=${v.port || ''}`, `DB_USER=${v.user || ''}`, 'DB_PASSWORD=',
+    `DB_NAME=${v.database || ''}`, `DB_SSL=${v.ssl ? 'true' : 'false'}`, ''].join('\n');
+  const f = profilePath(name); const tmp = `${f}.tmp${process.pid}`;
+  fs.writeFileSync(tmp, text, { encoding: 'utf8', mode: 0o600 });
+  fs.renameSync(tmp, f);
+  try { fs.chmodSync(f, 0o600); } catch (_) { /* Windows */ }
+  return f;
+}
+
+/** DBeaver connections (name, engine, host, port, database — never the credentials, which DBeaver encrypts). */
+function dbeaverConnections() {
+  const home = os.homedir();
+  const roots = process.platform === 'darwin' ? [path.join(home, 'Library', 'DBeaverData', 'workspace6')]
+    : process.platform === 'win32' ? [path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'DBeaverData', 'workspace6')]
+      : [path.join(home, '.local', 'share', 'DBeaverData', 'workspace6')];
+  const conns = [];
+  for (const r of roots) {
+    if (!fs.existsSync(r)) continue;
+    for (const p of fs.readdirSync(r)) {
+      const f = path.join(r, p, '.dbeaver', 'data-sources.json');
+      if (!fs.existsSync(f)) continue;
+      let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { continue; }
+      for (const [id, c] of Object.entries(j.connections || {})) {
+        const cfg = c.configuration || {}; const drv = String(c.driver || c.provider || '').toLowerCase();
+        const engine = /postgres/.test(drv) ? 'postgres' : /mariadb/.test(drv) ? 'mariadb' : /mysql/.test(drv) ? 'mysql' : '';
+        conns.push({ id, name: c.name || id, engine, driver: c.driver || c.provider, host: cfg.host, port: cfg.port, database: cfg.database });
+      }
+    }
+  }
+  return conns;
 }
 
 function stripSql(sql) {
@@ -161,4 +210,4 @@ function toCsv(q, maskCols = /(pass(word|wd)?|secret|token|api[-_]?key)/i) {
   return '\uFEFF' + lines.join('\r\n');
 }
 
-module.exports = { runQuery, initProfile, profileStatus, profilePath, loadProfile, isReadOnlySql, toCsv, PROFILE_DIR };
+module.exports = { runQuery, initProfile, profileStatus, profilePath, loadProfile, profileFields, saveProfileFields, dbeaverConnections, isReadOnlySql, toCsv, PROFILE_DIR };

@@ -305,14 +305,15 @@ class Run {
     for (let n = 0; ; n++) {
       try { return await fn(); } catch (e) {
         if (n >= 3 || typeof name !== 'string' || !name || !keyPrompt.isKeyError(kind, e)) throw e;
-        const r = await this._refreshKey(kind, name, shortError(e));
+        const r = await this._refreshKey(kind, name, shortError(e), !!e.keyMissing);
         if (!r.ok) throw new BlockedError(`${kind === 'aws' ? 'AWS' : 'Database'} key "${name}" expired or rejected, and ${r.reason}: ${shortError(e)}`);
-        if (note) note(`${kind === 'aws' ? 'AWS' : 'DB'} key "${name}" expired - the user entered a new key (waited ${Math.round(r.waitedMs / 1000)} s), the step ran again`);
+        const first = e.keyMissing || (kind === 'aws' && keyPrompt.AWS_MISSING.test(shortError(e)));
+        if (note) note(`${kind === 'aws' ? 'AWS' : 'DB'} ${first ? `${kind === 'aws' ? 'key' : 'connection'} "${name}" entered by the user in the Chrome form` : `key "${name}" expired - the user entered a new key`} (waited ${Math.round(r.waitedMs / 1000)} s), the step ran again`);
       }
     }
   }
 
-  async _refreshKey(kind, name, reason) {
+  async _refreshKey(kind, name, reason, missing = false) {
     const id = `${kind}:${name}`;
     this._keyAsk = this._keyAsk || {};
     if (this._keyAsk[id] && this._keyAsk[id].done) return this._keyAsk[id].done; // skipped / failed earlier in this run
@@ -322,15 +323,18 @@ class Run {
     const ask = (async () => {
       const browser = await this.getBrowser();
       return keyPrompt.promptKey({
-        browserType: this.browserType, launchOptions: this.launchOptions, browser, kind, name, reason,
+        browserType: this.browserType, launchOptions: this.launchOptions, browser, kind, name, reason, missing,
+        prefill: isAws ? {} : backend.db.profileFields(name),
+        dbeaver: isAws ? [] : (() => { try { return backend.db.dbeaverConnections(); } catch (_) { return []; } })(),
         timeoutMs: this.opts.keyPromptTimeoutMs,
-        parse: isAws ? keyPrompt.parseAws : (v) => v,
+        parse: isAws ? keyPrompt.parseAws : (v) => JSON.parse(v),
         check: isAws
           ? (env) => backend.aws.callerIdentity({ region: env.AWS_REGION, env: { AWS_SESSION_TOKEN: '', ...env } })
-          : (pwd) => { const p = backend.db.loadProfile(name); return backend.db.runQuery({ ...p, password: pwd }, 'SELECT 1'); },
+          : async (c) => { const q = await backend.db.runQuery({ ...c, label: name }, 'SELECT 1'); return { text: q.label }; },
         keep: (v) => {   // memory only — never written anywhere
           if (!this._newKeys) Object.defineProperty(this, '_newKeys', { value: {}, enumerable: false, writable: true });
-          this._newKeys[id] = isAws ? { AWS_SESSION_TOKEN: '', ...v } : v;
+          this._newKeys[id] = isAws ? { AWS_SESSION_TOKEN: '', ...v } : { ...v, label: name };
+          if (!isAws) backend.db.saveProfileFields(name, v);   // IP / port / DB / user for next time — never the password
         },
       });
     })();
@@ -1649,7 +1653,7 @@ class StepEvidence {
     if (!conn) throw new BlockedError('No DB connection given (ev.sql(..., { connection: "<name>" }) or createRun({ db: "<name>" }))');
     let q;
     const run = this.tc.run;
-    const dbConn = () => (typeof conn === 'string' && run._newKeys && run._newKeys[`db:${conn}`] ? { ...backend.db.loadProfile(conn), password: run._newKeys[`db:${conn}`] } : conn);
+    const dbConn = () => (typeof conn === 'string' && run._newKeys && run._newKeys[`db:${conn}`]) || conn;
     try { q = await run._withKey('db', conn, () => backend.db.runQuery(dbConn(), query, { params, allowWrite, timeoutMs: timeout }), (t) => this.note(t)); } catch (e) {
       if (e instanceof BlockedError) throw e;
       if (e.blocked) throw new BlockedError(`Database: ${shortError(e)}`);
@@ -1703,7 +1707,10 @@ class StepEvidence {
     const conn = connection || this.tc.run.opts.db;
     if (!conn) throw new BlockedError('No DB connection given (ev.dbRecord(..., { connection: "<name>" }) or createRun({ db: "<name>" }))');
     let engine;
-    try { engine = backend.db.loadProfile(conn).engine; } catch (e) { throw new BlockedError(`Database: ${shortError(e)}`); }
+    const run = this.tc.run;
+    try {
+      engine = await run._withKey('db', conn, async () => { const m = typeof conn === 'string' && run._newKeys && run._newKeys[`db:${conn}`]; return m ? backend.db.loadProfile(m).engine : backend.db.loadProfile(conn).engine; }, (t) => this.note(t));
+    } catch (e) { throw e instanceof BlockedError ? e : new BlockedError(`Database: ${shortError(e)}`); }
     const pg = engine === 'postgres';
     const qi = (id) => String(id).split('.').map((p) => (p === '*' ? p : pg ? `"${p.replace(/"/g, '""')}"` : `\`${p.replace(/\`/g, '\`\`')}\``)).join('.');
     const params = []; const ph = (v) => { params.push(v); return pg ? '$' + params.length : '?'; };

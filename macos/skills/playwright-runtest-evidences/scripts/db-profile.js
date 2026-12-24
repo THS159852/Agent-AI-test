@@ -21,22 +21,8 @@ const { maskText } = require('../lib/backend/checks');
 (async () => {
   const [cmd, name] = process.argv.slice(2);
   if (cmd === 'dbeaver') {
-    const os = require('os'); const path = require('path');
-    const home = os.homedir();
-    const roots = process.platform === 'darwin' ? [path.join(home, 'Library', 'DBeaverData', 'workspace6')]
-      : process.platform === 'win32' ? [path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'DBeaverData', 'workspace6')]
-        : [path.join(home, '.local', 'share', 'DBeaverData', 'workspace6')];
-    const files = [];
-    for (const r of roots) if (fs.existsSync(r)) for (const p of fs.readdirSync(r)) { const f = path.join(r, p, '.dbeaver', 'data-sources.json'); if (fs.existsSync(f)) files.push(f); }
-    const conns = [];
-    for (const f of files) {
-      let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { continue; }
-      for (const [id, c] of Object.entries(j.connections || {})) {
-        const cfg = c.configuration || {}; const drv = String(c.driver || c.provider || '').toLowerCase();
-        const engine = /postgres/.test(drv) ? 'postgres' : /mariadb/.test(drv) ? 'mariadb' : /mysql/.test(drv) ? 'mysql' : '';
-        conns.push({ id, name: c.name || id, engine, driver: c.driver || c.provider, host: cfg.host, port: cfg.port, database: cfg.database });
-      }
-    }
+    const path = require('path');
+    const conns = require('../lib/backend/db').dbeaverConnections();
     const pick = process.argv[3]; const profName = process.argv[4] || pick;
     if (!pick) {
       if (!conns.length) { console.log('(no DBeaver connection found)'); return; }
