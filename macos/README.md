@@ -161,7 +161,7 @@ A machine that is not signed in to the same claude.ai account gets no plugins. U
 **First install**
 1. Get read access to `vietlink-Sanh/skill-mcp-agent` and clone it (e.g. `~/Agent-AI-test`).
 2. Run the three commands above (`install.sh`, `setup-backlog.sh`, `verify-install.sh`) in the `macos` folder.
-3. Fill in the Backlog key in that machine's `.mcp.json` yourself. The file is not in Git.
+3. Backlog is optional: enter the key only for projects that use Backlog (several projects sharing it use an object). Projects without Backlog skip this; `.mcp.json` has no effect on them.
 4. Open the project in Claude Code and type `/qa-kit-inherit` to add the rules and docs to the project.
 
 **When there is a new version**

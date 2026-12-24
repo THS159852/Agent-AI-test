@@ -171,7 +171,7 @@ Máy không đăng nhập chung tài khoản claude.ai thì không nhận đư�
 **Cài lần đầu**
 1. Có quyền đọc repo `vietlink-Sanh/skill-mcp-agent`, rồi clone về (ví dụ `~/Agent-AI-test`).
 2. Chạy 3 lệnh ở trên (`install.sh`, `setup-backlog.sh`, `verify-install.sh`) trong folder `macos`.
-3. Tự điền key Backlog vào `.mcp.json` của máy đó. File này không có trong Git.
+3. Backlog là tùy chọn: chỉ dự án nào dùng Backlog mới cần nhập key (nhiều dự án dùng chung thì cấu hình dạng object). Dự án không dùng Backlog thì bỏ qua, `.mcp.json` không ảnh hưởng gì.
 4. Mở project trong Claude Code, gõ `/qa-kit-inherit` để đưa rules và docs vào project.
 
 **Khi có bản mới**
