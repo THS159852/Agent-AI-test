@@ -16,7 +16,7 @@ mkdirSync(path.join(out, ".claude-plugin"), { recursive: true });
 mkdirSync(path.join(out, "agents"), { recursive: true });
 
 // --bump: next patch version written back into this script, so each save to claude.ai shows a new number on the Mac
-let VERSION = "1.2.1";
+let VERSION = "1.2.2";
 if (process.argv.includes("--bump")) {
   VERSION = VERSION.replace(/(\d+)$/, (n) => String(Number(n) + 1));
   const self = fileURLToPath(import.meta.url);
