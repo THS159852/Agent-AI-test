@@ -44,6 +44,13 @@ retest → `Re-test result` `NG→OK` / `NG→NG`.
 
 ## Export
 
+Get N first — it never goes back, even after the user deleted earlier or the latest files (kept in
+`<OUTPUT_DIR>/.testcase-seq.json`):
+
+```bash
+node <skill>/scripts/next-number.js <OUTPUT_DIR> happycase      # prints e.g. 3 → happycase_3.cases.json + happycase_3.xlsx
+```
+
 Keep each case type as a JSON file next to the output (`happycase_<N>.cases.json`), then:
 
 ```bash

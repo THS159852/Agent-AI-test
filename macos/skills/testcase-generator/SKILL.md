@@ -26,6 +26,8 @@ For a ticket of a project (Backlog ticket, FE screen or BE API / batch), this is
    user uploads another template, use it (`--template`) and follow its layout. Layout, columns and the export
    command: [references/template-format.md](references/template-format.md)
    (`scripts/export-testcases.js`, output `<type>case_<N>.xlsx`; `full_testcase_<N>.xlsx` only when the user asks).
+   **N comes from `node scripts/next-number.js <output dir> <type>case`** (or `full_testcase`) — it never goes back:
+   after the user deletes happycase_2.xlsx (or the latest), the next file is happycase_3, never a deleted number.
 5. In this mode the case fields are the template columns (Screen, Test viewpoint, Detail, Preconditions, Case1, Step,
    Data test, Expected, Note) instead of the standard table of Step 4; Requirement Ref and Technique go in the report's
    coverage matrix, not in the Note (the FE rules forbid source refs in Note).

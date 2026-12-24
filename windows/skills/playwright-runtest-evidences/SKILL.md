@@ -374,6 +374,17 @@ stop and do not mark them BLOCKED just because the wording is short:
   values in `.env` are filled; **security values (username, password, token, key, cookie…) are left empty** for the
   user to fill. Turn off with `createRun({ apiCollections: false })`.
 
+### 5c-bis. Numbered folders and files never go back
+
+Everything numbered by run or creation order keeps counting up, even after the user deletes earlier or the latest
+ones — a new folder / file never takes the number of a deleted one (nobody can mix up an old and a new run):
+`bug/case_XX_<ID>/bug_<k>` / `bug_<k>_retest`, `result_runtest_ddmm_hhmm_<k>` (same minute), `final_report_…_<k>.xlsx`
+(same minute — never overwritten), `api-test-data/<case>/<NN>_step…json` (continues after a rerun), browser-check
+`run <N> - …`, testcase-generator `<type>case_<N>.xlsx`. The highest number used is kept in a small hidden file
+(`.runtest-seq.json` next to the testcase file, `.run-seq.json` in the browser-check host folder,
+`.testcase-seq.json` in the testcase output folder) — do not delete it. A bug whose earlier bug folders were all
+deleted gets a full report (`bug_<k>`, no `_retest`).
+
 ### 5d-bis. Bulk test data (tests that need many records)
 
 When a testcase needs a large amount of data (pagination, infinite scroll, search / filter / sort over many rows,

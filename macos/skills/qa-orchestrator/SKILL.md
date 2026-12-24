@@ -90,6 +90,9 @@ calls Backlog, or costs a lot (more than ~6 sub-agents).
   AWS really answers "expired / authentication failed"; the user pastes the new key + Enter and the step continues.
   Keys that do not expire are never asked again. Never ask for a key in the chat, never store it (memory of the run
   only). Start DB / AWS runs in the background and tell the user to paste the key in the Chrome window.
+- **Numbered folders / files never go back** (user rule): after the user deletes an earlier or the latest run / bug /
+  testcase file, the next one takes the next number, never a deleted one (runtest and browser-check do it themselves;
+  testcase files: `scripts/next-number.js`).
 - **Many records needed** (pagination, search, export…): create them yourself with runtest `ev.bulkData` (5d-bis) —
   text values start with "VL Test" + readable English words, INSERT only (never production), never deleted (kept for
   tracing the evidence).
@@ -111,7 +114,8 @@ calls Backlog, or costs a lot (more than ~6 sub-agents).
    writes the cases (JSON for `scripts/export-testcases.js`).
 4. **Cross-check (Step 5b)**: 2 sub-agents on 2 different models review in parallel (findings list only).
    Then a `testcase-reviewer` sub-agent rebuilds the matrix from the source. Fix every Critical / Major (max 2 rounds).
-5. Export into the template (`<type>case_<N>.xlsx`), report (cases, matrix, cross-check log, questions) and
+5. Export into the template (`<type>case_<N>.xlsx`, N from testcase-generator `scripts/next-number.js` — numbers never
+   go back, even after the user deleted files), report (cases, matrix, cross-check log, questions) and
    **STOP until the user says OK** before the next case type. `full_testcase_<N>.xlsx` only on explicit order.
 6. Non-ticket requests (quick cases for a feature) → same flow without the per-type stop, standard table output.
 

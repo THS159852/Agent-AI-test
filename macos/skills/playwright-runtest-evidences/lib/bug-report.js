@@ -158,10 +158,15 @@ function caseBugDir(bugRoot, c, index) {
   return path.join(bugRoot, `case_${pad2(index + 1)}${tail}`);
 }
 
-function nextAttemptDir(caseDir) {
+/**
+ * Next bug attempt folder. The number never goes back (lib/seq.js): deleting bug_3_retest (or the whole case folder)
+ * does not make the next one bug_3 again. Name: bug_<k> when no earlier bug of this case is on disk (full report),
+ * bug_<k>_retest otherwise (comment on the ticket of the earliest bug still there).
+ */
+function nextAttemptDir(caseDir, tcDir, caseId) {
   const n = fs.existsSync(caseDir) ? fs.readdirSync(caseDir).map((x) => /^bug_(\d+)/.exec(x)).filter(Boolean).map((m) => Number(m[1])) : [];
-  const k = n.length ? Math.max(...n) + 1 : 1;
-  return path.join(caseDir, k === 1 ? 'bug_1' : `bug_${k}_retest`);
+  const k = require('./seq').nextSeq(tcDir, `bug:${caseId}`, n);
+  return path.join(caseDir, n.length ? `bug_${k}_retest` : `bug_${k}`);
 }
 
 function listFiles(dir, base = '') {
@@ -185,7 +190,7 @@ function writeBugReport(run, c, r, info = {}) {
   const bugRoot = path.join(path.dirname(run.testcaseFile), 'bug');
   const index = Math.max(0, run.parsed.cases.findIndex((x) => x.id === c.id));
   const caseDir = caseBugDir(bugRoot, c, index);
-  const dir = nextAttemptDir(caseDir);
+  const dir = nextAttemptDir(caseDir, path.dirname(run.testcaseFile), c.id);
   fs.mkdirSync(dir, { recursive: true });
   const id = safeName(c.id);
 
@@ -249,7 +254,11 @@ function writeBugReport(run, c, r, info = {}) {
   const title = `[BUG][${func}][${titlePlatform}] ${summary}`;
   const L = [];
 
-  if (attemptNo === 1) {
+  const firstBugDir = (() => {   // earliest bug of this case still on disk (where the ticket was logged)
+    const d = fs.existsSync(caseDir) ? fs.readdirSync(caseDir).filter((n) => /^bug_\d+$/.test(n) && n !== path.basename(dir)).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4))) : [];
+    return d[0] || 'bug_1';
+  })();
+  if (!/_retest$/.test(path.basename(dir))) {
     // ---- first FAIL: a new Backlog issue
     L.push('==================== TITLE (copy vào tiêu đề issue) ====================');
     L.push(title, '');
@@ -271,15 +280,15 @@ function writeBugReport(run, c, r, info = {}) {
   } else {
     // ---- retest still FAIL: a comment on the ticket logged at bug_1 (no new ticket)
     let ticket = '';
-    try { ticket = JSON.parse(fs.readFileSync(path.join(caseDir, 'bug_1', 'bug.json'), 'utf8')).title; } catch (_) {
-      try { ticket = fs.readFileSync(path.join(caseDir, 'bug_1', `bug_${id}.txt`), 'utf8').split(/\r?\n/)[1] || ''; } catch (__) { ticket = ''; }
+    try { ticket = JSON.parse(fs.readFileSync(path.join(caseDir, firstBugDir, 'bug.json'), 'utf8')).title; } catch (_) {
+      try { ticket = fs.readFileSync(path.join(caseDir, firstBugDir, `bug_${id}.txt`), 'utf8').split(/\r?\n/)[1] || ''; } catch (__) { ticket = ''; }
     }
     let prev = null;
     try { prev = JSON.parse(fs.readFileSync(path.join(caseDir, fs.readdirSync(caseDir).filter((n) => /^bug_\d+/.test(n) && n !== path.basename(dir))
       .sort((a, b) => Number(/\d+/.exec(b)[0]) - Number(/\d+/.exec(a)[0]))[0], 'bug.json'), 'utf8')); } catch (_) { prev = null; }
     const changed = prev && prev.reason && prev.reason !== r.reason;
     L.push('==================== TICKET (comment vào ticket bug đã log ở lần đầu — không tạo ticket mới) ====================');
-    L.push(ticket || '(the ticket logged from bug_1)', '');
+    L.push(ticket || `(the ticket logged from ${firstBugDir})`, '');
     L.push(`==================== COMMENT (retest lần ${attemptNo} — copy vào comment của ticket) ====================`);
     L.push('Hi {dev}-san,', '');
     // short: where it still fails + the evidence (the ticket already has the details)

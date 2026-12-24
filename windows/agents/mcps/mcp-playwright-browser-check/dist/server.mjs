@@ -22222,17 +22222,25 @@ function createRunFolderName(runNumber) {
   return `run ${runNumber} - ${datetime3}`;
 }
 async function getNextRunNumber(hostnameFolder) {
+  // "run N" never goes back (user rule): the highest N ever used is kept in .run-seq.json of the host folder, so
+  // deleting earlier or the latest runs never makes a new run take the number of a deleted one.
   const hostDir = path2.join(REPORTS_ROOT, hostnameFolder);
+  const fsp = await import("node:fs/promises");
+  const seqFile = path2.join(hostDir, ".run-seq.json");
+  let onDisk = [];
   try {
     const entries = await readdir(hostDir, { withFileTypes: true });
-    const runCount = entries.filter(
-      (entry) => entry.isDirectory() && /^run \d+ - /.test(entry.name)
-    ).length;
-    return runCount + 1;
+    onDisk = entries.filter((entry) => entry.isDirectory() && /^run \d+ - /.test(entry.name)).map((entry) => Number(/^run (\d+) - /.exec(entry.name)[1]));
   } catch {
-    return 1;
+    onDisk = [];
   }
+  let remembered = 0;
+  try { remembered = Number(JSON.parse(await fsp.readFile(seqFile, "utf8")).last) || 0; } catch { remembered = 0; }
+  const next = Math.max(remembered, ...onDisk, 0) + 1;
+  try { await fsp.mkdir(hostDir, { recursive: true }); await fsp.writeFile(seqFile, JSON.stringify({ last: next }) + "\n"); } catch { /* best effort */ }
+  return next;
 }
+
 async function probeHttpAuth(url) {
   try {
     const api = await playwrightRequest.newContext({ ignoreHTTPSErrors: true });

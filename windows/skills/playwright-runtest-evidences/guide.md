@@ -197,6 +197,15 @@ Key AWS tạm thời hoặc mật khẩu / token DB (PostgreSQL, MySQL…) thư�
 - **Button:** mỗi màn hình được kiểm tra **tất cả button** (hiển thị, nhãn, bật/tắt) kèm ảnh khoanh từng button; button
   testcase nhắc tới thì bấm và kiểm tra kết quả. Button nguy hiểm (xoá, thanh toán…) chỉ bấm khi testcase yêu cầu.
 
+### Số thứ tự của folder / file không bao giờ quay lại
+
+- Mọi folder / file đánh số theo lần chạy hoặc lần tạo (bug `bug_<k>` / `bug_<k>_retest`, `result_runtest_…_<k>` trong cùng
+  phút, `final_report_…_<k>.xlsx`, file request trong `api-test-data`, `run <N>` của browser check, `happycase_<N>.xlsx`…)
+  luôn **tăng tiếp**. Bạn xoá folder lần 1 hay lần mới nhất thì lần sau vẫn lấy số kế tiếp, không dùng lại số đã xoá,
+  nên không lẫn bản mới với bản cũ.
+- Số lớn nhất đã dùng được nhớ trong file ẩn nhỏ: `.runtest-seq.json` (cạnh file testcase), `.run-seq.json` (folder
+  host của browser check), `.testcase-seq.json` (folder chứa file testcase xuất ra). **Đừng xoá các file này.**
+
 ### Data test số lượng lớn (tự insert, không xoá)
 
 - Testcase cần nhiều dữ liệu (phân trang, tìm kiếm / lọc / sắp xếp, export, tổng số…) mà môi trường chưa có thì AI

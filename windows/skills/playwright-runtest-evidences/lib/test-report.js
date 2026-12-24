@@ -213,7 +213,15 @@ async function writeFinalReport(testcaseFile, opts = {}) {
   const runs = hist.previousRuns(tcFile).filter((r) => r.complete || opts.includeIncomplete).reverse(); // oldest first
   if (!runs.length) throw new Error(`No result_runtest_* folder with results for ${path.basename(tcFile)} in ${tcDir}`);
   const now = new Date();
-  const out = opts.out || path.join(tcDir, 'final_report', `final_report_${path.basename(tcFile).replace(/\.[^.]+$/, '')}_${pad(now.getDate())}${pad(now.getMonth() + 1)}_${pad(now.getHours())}${pad(now.getMinutes())}.xlsx`);
+  let out = opts.out;
+  if (!out) {   // same minute → _2, _3… (never overwrites, never back to a deleted number — lib/seq.js)
+    const base = `final_report_${path.basename(tcFile).replace(/\.[^.]+$/, '')}_${pad(now.getDate())}${pad(now.getMonth() + 1)}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+    const fr = path.join(tcDir, 'final_report');
+    const num = (n) => { if (n === `${base}.xlsx`) return 1; if (!n.startsWith(`${base}_`) || !n.endsWith('.xlsx')) return null; const k = n.slice(base.length + 1, -5); return /^\d+$/.test(k) ? Number(k) : null; };
+    const used = fs.existsSync(fr) ? fs.readdirSync(fr).map(num).filter((x) => x !== null) : [];
+    const k = require('./seq').nextSeq(tcDir, `final:${base}`, used, { prune: `final:final_report_${path.basename(tcFile).replace(/\.[^.]+$/, '')}_` });
+    out = path.join(fr, k === 1 ? `${base}.xlsx` : `${base}_${k}.xlsx`);
+  }
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const outDir = path.dirname(out);
 

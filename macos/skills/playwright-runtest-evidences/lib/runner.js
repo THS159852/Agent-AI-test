@@ -18,6 +18,7 @@ const { writeCaseEvidenceReport, writeAllReports } = require('./reporters');
 const { loadPlaywright } = require('./deps');
 const { promptBasicAuth, isLocal, probe } = require('./basic-auth');
 const keyPrompt = require('./key-prompt');
+const { nextSeq } = require('./seq');
 const bulkLib = require('./bulk-data');
 const { tagTestValue, DEFAULT_SUFFIX, lengthText } = require('./test-data');
 const { EncoderHost, ScreencastRecorder } = require('./screencast-recorder');
@@ -59,8 +60,12 @@ const safeName = (s) => String(s).trim().replace(/[\\/:*?"<>|\s]+/g, '_').replac
 function makeResultDir(testcaseFile, date = new Date()) {
   const base = `result_runtest_${pad2(date.getDate())}${pad2(date.getMonth() + 1)}_${pad2(date.getHours())}${pad2(date.getMinutes())}`;
   const parent = path.dirname(path.resolve(testcaseFile));
-  let name = base; let i = 2;
-  while (fs.existsSync(path.join(parent, name))) name = `${base}_${i++}`;
+  // same minute: _2, _3… never back to a deleted suffix (lib/seq.js)
+  const used = fs.readdirSync(parent).map((n) => (n === base ? 1 : n.startsWith(`${base}_`) && /^\d+$/.test(n.slice(base.length + 1)) ? Number(n.slice(base.length + 1)) : null)).filter((x) => x !== null);
+  // the plain name counts as 1; a deleted folder's number is never taken again
+  let k = nextSeq(parent, `result:${base}`, used, { prune: 'result:' });
+  let name = k === 1 ? base : `${base}_${k}`;
+  while (fs.existsSync(path.join(parent, name))) { k = nextSeq(parent, `result:${base}`, used, { prune: 'result:' }); name = `${base}_${k}`; }
   const dir = path.join(parent, name);
   fs.mkdirSync(path.join(dir, 'report'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'evidences'), { recursive: true });
@@ -1587,7 +1592,9 @@ class StepEvidence {
       const { maskDeep } = backend.checks;
       const dir = path.join(run.dir, 'api-test-data', this.tc.folder);
       fs.mkdirSync(dir, { recursive: true });
-      const n = (run.apiCalls || []).filter((x) => x.caseId === this.tc.id).length + 1;
+      // number continues after the files of earlier runs in this folder (rerun / redo) — never overwrites, never goes back
+      const onDisk = fs.readdirSync(dir).map((x) => /^(\d+)_step/.exec(x)).filter(Boolean).map((m) => Number(m[1]));
+      const n = nextSeq(run.dir, `api:${this.tc.folder}`, onDisk);
       const f = path.join(dir, `${String(n).padStart(2, '0')}_step${this.s.no}_${call.method}_${p.replace(/[^\w-]+/g, '_').replace(/^_|_$/g, '').slice(0, 60) || 'root'}.json`);
       fs.writeFileSync(f, JSON.stringify({ testcase: this.tc.id, step: this.s.no, source, method: call.method, url: call.url,
         query: call.request.query, headers: maskDeep(call.request.headers), body: maskDeep(call.request.body), responseStatus: call.status }, null, 2) + '\n');
