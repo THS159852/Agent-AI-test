@@ -128,8 +128,29 @@ Rules:
    - an AWS profile with `role_arn` / SSO in `~/.aws/config` (then pass `aws: { profile: '<name>' }` to `createRun`), or
    - export the temporary credentials in a terminal and start Claude Code **from that terminal**.
 2. The run calls `aws sts get-caller-identity` first; the assumed role ARN is shown on every AWS evidence and in the
-   report. No valid credentials / expired → the AWS steps are **BLOCKED** ("assume the role first"); ask the user to
-   re-assume, then re-run.
+   report. No valid credentials at all → the AWS steps are **BLOCKED** ("assume the role first"); ask the user to
+   assume the role, then re-run.
+
+**Key expired during the run (AWS temporary keys, DB passwords / tokens that expire ~1 h after use) — automatic:**
+- Only when AWS or the database **really answers "expired" / "authentication failed"** for the key in use (ExpiredToken,
+  InvalidClientTokenId, RequestExpired · PostgreSQL 28P01 / password or PAM authentication failed · MySQL access
+  denied), the run opens a **key form in Chrome** (like Basic Auth). A key that does not expire is **never** asked again:
+  there is no timer and no prompt every hour.
+- The user pastes the new key and presses **Enter** (DB: the new password / token; AWS: the whole block —
+  `export AWS_...=` / `set` / `$Env:` / credentials-file lines / assume-role JSON; the block SREs send —
+  `AWS_ACCESS_KEY_ID`, `AWS_CREDENTIAL_EXPIRATION`, `AWS_DEFAULT_REGION`, `AWS_REGION`, `AWS_SECRET_ACCESS_KEY`,
+  `AWS_SECURITY_TOKEN` (legacy name of the session token) — is pasted as is, once). It is checked first (DB `SELECT 1`,
+  AWS `sts get-caller-identity`; wrong → asked again, up to 5 times), then **the same step runs again and the testcase
+  goes on**; the case gets the note "DB/AWS key … expired - the user entered a new key, the step ran again".
+- **The key is never stored**: memory of that run only — not written to the DB profile, `~/.aws`, any file, script,
+  log, report, evidence or the console, and used for nothing but that run's DB / AWS checks. The expired key is not
+  kept either. The next run starts from the user's own setup again.
+- "Bỏ qua", window closed, or nothing within 15 min → that step is **BLOCKED**; later testcases on the same key turn
+  BLOCKED without asking again (rerun them by number after the user has a new key).
+- **Never ask the user to paste a key in the chat.** When the console shows `🔑 … waiting for the new key in the browser
+  window`, tell the user (in their language): "Key DB/AWS đã hết hạn — dán key mới vào cửa sổ Chrome rồi nhấn Enter".
+  Runs that use DB / AWS are started **in the background** (like Basic Auth) so the run can wait.
+- `createRun({ keyPrompt: false })` turns the form off (expired key → BLOCKED); `keyPromptTimeoutMs` (default 900000).
 
 - **Which testcases run — Status / Bug columns of the testcase file** (every run, every kind of testcase; `run.case`
   applies it automatically, `node scripts/parse-testcases.js <file>` prints the decision per case):
@@ -231,6 +252,7 @@ Script rules:
 - **DB / AWS are read-only.** Never pass `allowWrite: true` unless the user explicitly asked for that exact write in
   this conversation. Use parameters (`?` for MySQL, `$1` for PostgreSQL) instead of concatenating values.
 - A DB/AWS/API problem that prevents checking (cannot connect, no credentials, SQL error) → BLOCKED automatically.
+  Exception: an **expired / rejected DB or AWS key** first opens the key form (see "Key expired during the run").
   A check that runs and does not match → FAIL.
 - **Each case function is self-contained**: inside `run.case(id, async (tc) => { … })` use only `tc`, `ev`, `require()`
   and literal values. Shared constants / helper functions go in `createRun({ scriptPrelude: '<code text>' })`. Reason:
@@ -735,7 +757,7 @@ Testcases not run (CNT / Q&A / Retest / BLOCKED from the status) and pre-blocked
 `video` (default true), `videoMode` (`'auto'` default: Playwright video if ffmpeg exists, else Chrome screencast | `'native'` | `'screencast'`),
 `languages` (`['ja', 'en', 'vi']` — every testcase runs per language, 5l), `languageSwitch` (`'locale'` | `{ query }` | `{ path }` | `{ cookie }` | `{ localStorage }` | `'ui'`), `retries` (default `{ timeout: 5, fail: 2 }`), `redo` (with `resume`: cases whose script was fixed), `scriptCheck` (trial run, 5o), `only` (`['TC_ID']` — run these cases only), `caseScripts` (default true, 5p), `scriptPrelude` (shared code for saved scripts), `scriptCheckTimeout` (default 8000 ms),
 `caption` (default true), `speed` (default 1.5 = pauses ÷ 1.5; 1 = old pace, 1.25 = a little slower), `highlightMs` (default 700 ÷ speed, at least 350 ms),
-`testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000),
+`testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000), `keyPrompt` (default true — key form when a DB / AWS key expires mid-run; `false` = BLOCKED), `keyPromptTimeoutMs` (default 900000),
 `bugReports` (default true), `testReport` (default true), `resultFormat` (`'auto'` = template columns when the file is the company template, `'columns'` = always extra columns), `maskSecrets` (default true), `rerun` (`'failed'` \| result folder), `resume` (`true` \| result folder), `compare` / `visualDiff` (default true), `visualDiffThreshold` (default 0.002), `testcaseSuggestions` / `evidenceExcel` (default true), `mailUrl` (Mailpit / MailHog), `devices` / `orientations` (mobile / tablet — see playwright-mobile-evidences),
 `db` (default DB connection name for `ev.sql`), `aws: { profile, region }` (defaults for `ev.aws`), `overlayMs` (how long API/DB/AWS evidence stays on screen in the video, default 1500; 0 = no overlay).
 To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'msedge'`, or `executablePath`).

@@ -54,12 +54,12 @@ async function callerIdentity(opts = {}) {
 }
 
 /** Run an aws command → { commandLine, exitCode, stdout, stderr, json, durationMs } (masked copies for evidence). */
-async function runAws(args, { profile, region, timeoutMs, allowWrite = false } = {}) {
+async function runAws(args, { profile, region, timeoutMs, allowWrite = false, env } = {}) {
   if (!Array.isArray(args) || !args.length) throw new Error('aws: pass the arguments as an array, e.g. ["s3api","list-objects-v2","--bucket","b"]');
   if (!allowWrite && !isReadOnlyAws(args)) {
     throw Object.assign(new Error(`aws ${args.slice(0, 2).join(' ')} is not a read-only command. Writing needs { allowWrite: true } and the user's approval.`), { blocked: true });
   }
-  const r = await run(args, { profile, region, timeoutMs });
+  const r = await run(args, { profile, region, timeoutMs, env });
   if (r.exitCode !== 0 && CRED_ERR.test(r.stderr)) {
     throw Object.assign(new Error(`AWS credentials not available or expired: ${maskText(r.stderr.trim()).slice(0, 300)}`), { blocked: true });
   }

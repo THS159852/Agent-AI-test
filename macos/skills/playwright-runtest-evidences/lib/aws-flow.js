@@ -24,16 +24,18 @@ module.exports = function install(StepEvidence, { backend, BlockedError, Verific
     const a = { ...(this.tc.run.opts.aws || {}) };
     const profile = o.profile || a.profile; const region = o.region || a.region;
     let identity;
-    try { identity = await this.tc.run._awsIdentity({ profile, region }); } catch (e) { throw new BlockedError(shortError(e)); }
+    const run = this.tc.run;
+    try { identity = await run._withKey('aws', profile || 'default', () => run._awsIdentity({ profile, region }), (t) => this.note(t)); } catch (e) { throw e instanceof BlockedError ? e : new BlockedError(shortError(e)); }
     return { profile, region, identity: identity.text };
   };
 
   P._awsRun = async function _awsRun(args, ctx, { allowWrite = false, timeout = 60000 } = {}) {
     try {
-      const r = await backend.aws.runAws(args, { profile: ctx.profile, region: ctx.region, timeoutMs: timeout, allowWrite });
+      const run = this.tc.run;
+      const r = await run._withKey('aws', ctx.profile || 'default', () => backend.aws.runAws(args, { ...run._awsOpts(ctx.profile, ctx.region), timeoutMs: timeout, allowWrite }), (t) => this.note(t));
       r.identity = ctx.identity;
       return r;
-    } catch (e) { throw new BlockedError(`AWS CLI: ${shortError(e)}`); }
+    } catch (e) { throw e instanceof BlockedError ? e : new BlockedError(`AWS CLI: ${shortError(e)}`); }
   };
 
   /** Render one AWS evidence (image + attachments), then fail if a check failed. */

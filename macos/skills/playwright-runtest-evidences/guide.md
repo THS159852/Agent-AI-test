@@ -71,6 +71,30 @@ Có kiểm tra DB / AWS thì nói thêm, ví dụ: *"DB dùng kết nối tên `
 - Không nhập trong 10 phút → các testcase báo **BLOCKED**.
 - Link `localhost`: chỉ hỏi khi trang thật sự đòi Basic Auth. Màn hình login của web (form đăng nhập của ứng dụng) là một phần của các bước testcase, không phải Basic Auth.
 
+### Key AWS / database hết hạn giữa chừng
+
+Key AWS tạm thời hoặc mật khẩu / token DB (PostgreSQL, MySQL…) thường hết hạn khoảng 1 tiếng sau khi dùng:
+- **Chỉ khi AWS hoặc DB báo key hết hạn / bị từ chối**, Chrome mới mở form **nhập key mới**. Key không hết hạn thì
+  dùng bình thường, **không bao giờ bị hỏi lại** (không hỏi theo giờ).
+- Dán key mới rồi nhấn **Enter**:
+  - DB: mật khẩu / token mới.
+  - AWS: dán **nguyên khối SRE gửi, 1 lần** rồi Enter, ví dụ:
+    ```
+    export AWS_ACCESS_KEY_ID=...
+    export AWS_CREDENTIAL_EXPIRATION=...
+    export AWS_DEFAULT_REGION=...
+    export AWS_REGION=...
+    export AWS_SECRET_ACCESS_KEY=...
+    export AWS_SECURITY_TOKEN=...
+    ```
+    Cũng nhận dạng `set`, `$Env:`, dòng trong file credentials, hoặc JSON của assume-role.
+- Key được kiểm tra trước (sai thì form hỏi lại). Đúng thì **bước đang chạy được chạy lại và testcase chạy tiếp**.
+  Notes của case ghi lại việc này.
+- **Key không được lưu**: chỉ giữ trong bộ nhớ của lần chạy đó. Không ghi vào file kết nối DB, `~/.aws`, script,
+  report, evidence, log, và không gửi qua chat. Key cũ đã hết hạn cũng không giữ lại. Lần chạy sau dùng lại cấu hình của bạn.
+- Bấm **Bỏ qua**, đóng cửa sổ, hoặc không nhập trong 15 phút → bước đó **BLOCKED**. Các case sau dùng cùng key cũng
+  BLOCKED, không hỏi lại. Khi có key mới, chạy lại các case đó theo số thứ tự.
+
 ## 3. AI sẽ làm gì
 
 | Bước | Nội dung |

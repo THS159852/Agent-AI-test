@@ -17,6 +17,7 @@ const hl = require('./highlight');
 const { writeCaseEvidenceReport, writeAllReports } = require('./reporters');
 const { loadPlaywright } = require('./deps');
 const { promptBasicAuth, isLocal, probe } = require('./basic-auth');
+const keyPrompt = require('./key-prompt');
 const { tagTestValue, DEFAULT_SUFFIX, lengthText } = require('./test-data');
 const { EncoderHost, ScreencastRecorder } = require('./screencast-recorder');
 const hist = require('./run-history');
@@ -280,10 +281,64 @@ class Run {
     const key = `${opts.profile || ''}|${opts.region || ''}`;
     this.awsIds = this.awsIds || {};
     if (!this.awsIds[key]) {
-      this.awsIds[key] = await backend.aws.callerIdentity(opts);
+      this.awsIds[key] = await backend.aws.callerIdentity(this._awsOpts(opts.profile, opts.region));
       console.log(`☁️  AWS identity: ${this.awsIds[key].text}`);
     }
     return this.awsIds[key];
+  }
+
+  /**
+   * aws CLI options: a new key the user entered in the key form during THIS run (memory only) wins over --profile
+   * (the CLI would prefer --profile to env vars); otherwise the user's profile / shell credentials as usual.
+   */
+  _awsOpts(profile, region) {
+    const env = this._newKeys && this._newKeys[`aws:${profile || 'default'}`];
+    return env ? { region: region || env.AWS_REGION, env } : { profile, region };
+  }
+
+  /**
+   * Run fn(); when it fails because the DB password / AWS key expired (temporary keys last ~1 h), ask the user for the
+   * new key in a Chrome form, keep it in memory for this run (never stored), and run fn() again — the step goes on instead of turning BLOCKED.
+   * opts.keyPrompt: false → no form (BLOCKED as before). opts.keyPromptTimeoutMs (default 15 min).
+   */
+  async _withKey(kind, name, fn, note) {
+    for (let n = 0; ; n++) {
+      try { return await fn(); } catch (e) {
+        if (n >= 3 || typeof name !== 'string' || !name || !keyPrompt.isKeyError(kind, e)) throw e;
+        const r = await this._refreshKey(kind, name, shortError(e));
+        if (!r.ok) throw new BlockedError(`${kind === 'aws' ? 'AWS' : 'Database'} key "${name}" expired or rejected, and ${r.reason}: ${shortError(e)}`);
+        if (note) note(`${kind === 'aws' ? 'AWS' : 'DB'} key "${name}" expired - the user entered a new key (waited ${Math.round(r.waitedMs / 1000)} s), the step ran again`);
+      }
+    }
+  }
+
+  async _refreshKey(kind, name, reason) {
+    const id = `${kind}:${name}`;
+    this._keyAsk = this._keyAsk || {};
+    if (this._keyAsk[id] && this._keyAsk[id].done) return this._keyAsk[id].done; // skipped / failed earlier in this run
+    if (this._keyAsk[id] && this._keyAsk[id].pending) return this._keyAsk[id].pending;
+    if (this.opts.keyPrompt === false || this.opts.keyPrompt === 'off') return { ok: false, reason: 'asking for a new key is off (keyPrompt: false)' };
+    const isAws = kind === 'aws';
+    const ask = (async () => {
+      const browser = await this.getBrowser();
+      return keyPrompt.promptKey({
+        browserType: this.browserType, launchOptions: this.launchOptions, browser, kind, name, reason,
+        timeoutMs: this.opts.keyPromptTimeoutMs,
+        parse: isAws ? keyPrompt.parseAws : (v) => v,
+        check: isAws
+          ? (env) => backend.aws.callerIdentity({ region: env.AWS_REGION, env: { AWS_SESSION_TOKEN: '', ...env } })
+          : (pwd) => { const p = backend.db.loadProfile(name); return backend.db.runQuery({ ...p, password: pwd }, 'SELECT 1'); },
+        keep: (v) => {   // memory only — never written anywhere
+          if (!this._newKeys) Object.defineProperty(this, '_newKeys', { value: {}, enumerable: false, writable: true });
+          this._newKeys[id] = isAws ? { AWS_SESSION_TOKEN: '', ...v } : v;
+        },
+      });
+    })();
+    this._keyAsk[id] = { pending: ask };
+    const r = await ask.catch((e) => ({ ok: false, reason: `the key form failed (${shortError(e)})` }));
+    this._keyAsk[id] = r.ok ? {} : { done: r };
+    if (r.ok && isAws) this.awsIds = {};
+    return r;
   }
 
   /**
@@ -1593,7 +1648,10 @@ class StepEvidence {
     this._logQuery('SQL', `[${typeof conn === 'string' ? conn : 'connection'}]`, query, params);
     if (!conn) throw new BlockedError('No DB connection given (ev.sql(..., { connection: "<name>" }) or createRun({ db: "<name>" }))');
     let q;
-    try { q = await backend.db.runQuery(conn, query, { params, allowWrite, timeoutMs: timeout }); } catch (e) {
+    const run = this.tc.run;
+    const dbConn = () => (typeof conn === 'string' && run._newKeys && run._newKeys[`db:${conn}`] ? { ...backend.db.loadProfile(conn), password: run._newKeys[`db:${conn}`] } : conn);
+    try { q = await run._withKey('db', conn, () => backend.db.runQuery(dbConn(), query, { params, allowWrite, timeoutMs: timeout }), (t) => this.note(t)); } catch (e) {
+      if (e instanceof BlockedError) throw e;
       if (e.blocked) throw new BlockedError(`Database: ${shortError(e)}`);
       throw new BlockedError(`SQL error: ${shortError(e)}`);
     }
@@ -1616,9 +1674,11 @@ class StepEvidence {
     const o = { ...(this.tc.run.opts.aws || {}) };
     const prof = profile || o.profile; const reg = region || o.region;
     let identity;
-    try { identity = await this.tc.run._awsIdentity({ profile: prof, region: reg }); } catch (e) { throw new BlockedError(shortError(e)); }
+    const run = this.tc.run; const keyName = prof || 'default'; const note = (t) => this.note(t);
+    try { identity = await run._withKey('aws', keyName, () => run._awsIdentity({ profile: prof, region: reg }), note); } catch (e) { throw e instanceof BlockedError ? e : new BlockedError(shortError(e)); }
     let r;
-    try { r = await backend.aws.runAws(args, { profile: prof, region: reg, timeoutMs: timeout, allowWrite }); } catch (e) {
+    try { r = await run._withKey('aws', keyName, () => backend.aws.runAws(args, { ...run._awsOpts(prof, reg), timeoutMs: timeout, allowWrite }), note); } catch (e) {
+      if (e instanceof BlockedError) throw e;
       throw new BlockedError(`AWS CLI: ${shortError(e)}`);
     }
     r.identity = identity.text;

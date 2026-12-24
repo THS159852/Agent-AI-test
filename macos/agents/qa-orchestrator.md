@@ -79,6 +79,10 @@ calls Backlog, or costs a lot (more than ~6 sub-agents).
 
 - **"Run case 5 again" / "chạy lại case 1, 2, 5, 6"**: numbers = order in the testcase file; run them with the saved
   scripts via runtest `scripts/rerun-case.js` (section 6a) — no new script, no full rerun.
+- **DB / AWS key expired mid-run** (temporary keys last ~1 h): the run itself opens a key form in Chrome only when DB /
+  AWS really answers "expired / authentication failed"; the user pastes the new key + Enter and the step continues.
+  Keys that do not expire are never asked again. Never ask for a key in the chat, never store it (memory of the run
+  only). Start DB / AWS runs in the background and tell the user to paste the key in the Chrome window.
 
 ## 4. Test cases (the user's standard)
 
