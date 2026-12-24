@@ -90,6 +90,9 @@ calls Backlog, or costs a lot (more than ~6 sub-agents).
   AWS really answers "expired / authentication failed"; the user pastes the new key + Enter and the step continues.
   Keys that do not expire are never asked again. Never ask for a key in the chat, never store it (memory of the run
   only). Start DB / AWS runs in the background and tell the user to paste the key in the Chrome window.
+- **Many records needed** (pagination, search, export…): create them yourself with runtest `ev.bulkData` (5d-bis) —
+  text values start with "VL Test" + readable English words, INSERT only (never production), never deleted (kept for
+  tracing the evidence).
 
 ## 4. Test cases (the user's standard)
 

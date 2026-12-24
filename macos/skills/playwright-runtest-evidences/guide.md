@@ -197,6 +197,19 @@ Key AWS tạm thời hoặc mật khẩu / token DB (PostgreSQL, MySQL…) thư�
 - **Button:** mỗi màn hình được kiểm tra **tất cả button** (hiển thị, nhãn, bật/tắt) kèm ảnh khoanh từng button; button
   testcase nhắc tới thì bấm và kiểm tra kết quả. Button nguy hiểm (xoá, thanh toán…) chỉ bấm khi testcase yêu cầu.
 
+### Data test số lượng lớn (tự insert, không xoá)
+
+- Testcase cần nhiều dữ liệu (phân trang, tìm kiếm / lọc / sắp xếp, export, tổng số…) mà môi trường chưa có thì AI
+  **tự tạo dữ liệu rồi chạy test**, không cần hỏi.
+- Mọi giá trị chữ **bắt đầu bằng "VL Test"**, sau đó là từ tiếng Anh có nghĩa, giống dữ liệu tạo trên CMS:
+  `VL Test Golden Harbor Update 001`, `VL Test Emma Brown 001`, `vltest.emma.brown.001.k7q2@example.com`.
+  Mỗi lần chạy dùng bộ từ khác nên không trùng dữ liệu cũ.
+- Tạo qua API / CMS nếu số lượng ít; qua DB (INSERT) nếu số lượng lớn hoặc không có API. Chỉ INSERT dòng mới, không
+  sửa / xoá dữ liệu có sẵn. **Không bao giờ chạy trên production** (kết nối / host / URL có chữ prod, production, prd, live).
+- **Dữ liệu không bị xoá** để sau này truy vết evidence. Evidence của bước có ảnh (câu INSERT, số dòng đã tạo, số dòng
+  tìm lại được, 50 dòng mẫu), file `_bulk_<bảng>.csv` (toàn bộ dòng), `_bulk_<bảng>.sql` (câu SELECT để tìm lại
+  trong DBeaver), và Notes của case ghi "Test data kept for tracing (not deleted)".
+
 ### Data test API và AWS
 
 Trong folder kết quả có thêm (cây folder giống `evidences/`, mỗi case một folder `case_XX_<TestCaseID>`):

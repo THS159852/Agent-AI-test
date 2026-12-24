@@ -265,6 +265,8 @@ Script rules:
   when relevant, `response.headers["content-type"]` and `durationMs`. Each check is one row in the evidence image.
 - **DB / AWS are read-only.** Never pass `allowWrite: true` unless the user explicitly asked for that exact write in
   this conversation. Use parameters (`?` for MySQL, `$1` for PostgreSQL) instead of concatenating values.
+  **Standing exception (user rule): bulk test data** — when a testcase needs many records, insert them yourself with
+  `ev.bulkData` (5d-bis): INSERT of new "VL Test" rows only, never UPDATE / DELETE, never on production.
 - A DB/AWS/API problem that prevents checking (cannot connect, no credentials, SQL error) → BLOCKED automatically.
   Exception: an **expired / rejected DB or AWS key** first opens the key form (see "Key expired during the run").
   A check that runs and does not match → FAIL.
@@ -371,6 +373,37 @@ stop and do not mark them BLOCKED just because the wording is short:
   `api-test-data/case_XX_<ID>/` also gets `curl.txt` — the cURL of that testcase's calls (security values as `${VAR}`). Normal
   values in `.env` are filled; **security values (username, password, token, key, cookie…) are left empty** for the
   user to fill. Turn off with `createRun({ apiCollections: false })`.
+
+### 5d-bis. Bulk test data (tests that need many records)
+
+When a testcase needs a large amount of data (pagination, infinite scroll, search / filter / sort over many rows,
+export, totals, list performance) and the environment does not have it, **create it yourself, then run the test** —
+no need to ask each time (user rule). Use `ev.bulkData` in the first step (or a setup step) of the testcase:
+
+```js
+await ev.bulkData({ table: 'news', count: 120,             // via 'db' (default) — the testcase's DB connection
+  fields: { title: 'title', body: 'paragraph', author: 'person', email: 'email', status: 'pick:PUBLISHED|DRAFT',
+            price: 'int:100-999', created_at: 'date' } });
+await ev.bulkData({ via: 'api', count: 30, fields: { name: 'person', email: 'email' },
+  api: (row) => ({ method: 'POST', url: '/api/customers', json: row }) });          // through the app's API
+await ev.bulkData({ via: 'ui', count: 5, fields: { title: 'title' }, ui: async (row, i, ev) => { /* CMS form */ } });
+```
+
+- **Every text value starts with "VL Test"** followed by readable English words, like CMS data:
+  `VL Test Golden Harbor Update 001`, `VL Test Emma Brown 001`, `VL Test The spring order arrived at the north
+  warehouse.`, `vltest.emma.brown.001.k7q2@example.com`, `VLTEST-K7Q2-001`. Each run uses other word combinations
+  and a run code (emails / codes); a duplicate-key error on a unique column → new words, the batch is retried.
+  Field specs: title, person, company, sentence, paragraph, email, code, url, phone, int:a-b, decimal:a-b, bool, now,
+  date, seq, pick:A|B, constants, or `(i, w, row) => value`. Fill every NOT NULL column the table needs (read the
+  schema / migration first) so the rows look real in the app.
+- Which channel: **API or CMS/UI** when the app has one and the count is small (goes through the app's own logic);
+  **DB** for large counts or when there is no API (columns from the schema; foreign keys must point at existing rows).
+- **Never deleted**: the rows stay so the evidence can be traced later. Evidence: image (INSERT + checks: rows
+  inserted, rows found again by SELECT COUNT + 50-row sample), `_bulk_<table>.csv` (every row), `_bulk_<table>.sql`
+  (query to find them again in DBeaver), `queries.txt`, and the case note "Test data kept for tracing (not deleted)".
+- DB: INSERT only, parameterised, in batches (`batch`, default 200). Refused (BLOCKED) when the connection name, host,
+  database or baseURL looks like production (prod / production / prd / live).
+- Existing data is never changed: tests on existing records still read them (`ev.sql`, `ev.dbRecord`).
 
 ### 5e. AWS flow — required evidence
 
@@ -802,6 +835,7 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 | `awsWaitFor(args, until, { timeout, interval })` | poll a read-only AWS command until a condition; poll history saved |
 | `dynamo({ table, key \| keyCondition, values, expect })` | DynamoDB get-item / query; check `item.*`, `items[n].*`, `count` |
 | `dbRecord(table, where, { columns, orderBy, expect })` | generated parameterised SELECT for the record the step created |
+| `bulkData({ table, count, fields, via, api, ui, key, batch })` | many "VL Test" rows for tests that need a lot of data (5d-bis): DB INSERT (never on production) / API / UI, proved by count + sample, kept (not deleted); returns `{ rows }` |
 | `tc.openPage(url, { fresh, baseURL, name })` / `ev.onPage(page)` | another page in the testcase (front site, guest) / use any helper on it |
 | `expectListItem(list, match, { columns, search, row })` | the created record is in the list; columns checked by header; row highlighted |
 | `checkDisplay(scope, { texts, allowTruncated, ignore })` | values visible + no placeholder/garbage text, broken image, cut-off value, horizontal overflow |
