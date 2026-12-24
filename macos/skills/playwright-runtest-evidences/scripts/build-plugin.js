@@ -19,8 +19,18 @@ const path = require('path');
 
 const NAME = 'playwright-runtest-evidences';
 const skillDir = path.join(__dirname, '..');
-const outDir = path.resolve(process.argv[2] || path.join(skillDir, '..', '..', '..', 'plugins-build', NAME));
+const outDir = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(skillDir, '..', '..', '..', 'plugins-build', NAME));
 const pkg = require(path.join(skillDir, 'package.json'));
+// --bump: next patch version (1.5.0 → 1.5.1) written back to package.json, so every save to claude.ai has its own
+// number and the MacBook can see in Manage Plugins whether it already has the newest one
+if (process.argv.includes('--bump')) {
+  const pj = path.join(skillDir, 'package.json');
+  const p = JSON.parse(fs.readFileSync(pj, 'utf8'));
+  p.version = p.version.replace(/(\d+)$/, (n) => String(Number(n) + 1));
+  fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n');
+  pkg.version = p.version;
+  console.log(`Version → ${p.version}`);
+}
 
 if (!fs.existsSync(path.join(skillDir, 'lib', 'vendor', 'playwright-core', 'package.json'))) {
   console.error('lib/vendor is missing — run `node scripts/build-vendor.js` first.'); process.exit(1);

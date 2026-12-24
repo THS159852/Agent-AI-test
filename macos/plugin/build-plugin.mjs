@@ -8,16 +8,24 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const edition = path.resolve(here, "..");
-const out = path.resolve(process.argv[2] || path.join(edition, "..", "plugins-build", "agent-ai-test-macos"));
+const out = path.resolve(process.argv.slice(2).find((a) => !a.startsWith("--")) || path.join(edition, "..", "plugins-build", "agent-ai-test-macos"));
 const mcpSrc = path.join(edition, "agents", "mcps", "mcp-playwright-browser-check");
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(path.join(out, ".claude-plugin"), { recursive: true });
 mkdirSync(path.join(out, "agents"), { recursive: true });
 
+// --bump: next patch version written back into this script, so each save to claude.ai shows a new number on the Mac
+let VERSION = "1.2.0";
+if (process.argv.includes("--bump")) {
+  VERSION = VERSION.replace(/(\d+)$/, (n) => String(Number(n) + 1));
+  const self = fileURLToPath(import.meta.url);
+  writeFileSync(self, readFileSync(self, "utf8").replace(/let VERSION = "[^"]+";/, `let VERSION = "${VERSION}";`));
+  console.log(`Version → ${VERSION}`);
+}
 writeFileSync(path.join(out, ".claude-plugin", "plugin.json"), JSON.stringify({
   name: "agent-ai-test-macos",
-  version: "1.2.0",
+  version: VERSION,
   description: "QA agent router and QA orchestrator (claude --agent qa-orchestrator) plus MCP servers for macOS: playwright-browser-check (prebuilt, uses installed Chrome, no npm install) and backlog-readonly (read-only Backlog). Skills are installed as separate plugins. Also carries the QA rules and docs that /qa-kit-inherit and /qa-kit-update copy into a project (MacBook: claude.ai only, no git clone).",
 }, null, 2) + "\n");
 
