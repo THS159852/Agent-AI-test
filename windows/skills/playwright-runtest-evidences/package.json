@@ -1,6 +1,6 @@
 {
   "name": "playwright-runtest-evidences",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "Execute testcases (xlsx/csv/md/json) with Playwright, collect per-case evidences (screenshots with highlights, one video per case) and export result reports next to the testcase file.",
   "private": true,
   "main": "lib/index.js",
