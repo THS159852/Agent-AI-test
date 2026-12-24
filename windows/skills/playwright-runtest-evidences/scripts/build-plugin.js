@@ -52,6 +52,24 @@ for (const name of COMPANIONS) {
   fs.cpSync(dir, t, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) });
 }
 
+
+// Plugin copies of playwright-core keep only what runs the browser: its own SKILL.md files (lib/tools/skills, trace,
+// cli-client), install scripts (bin/*.sh, *.ps1), xdg-open, type files and the trace-viewer UI (lib/vite) are left
+// out — with them the claude.ai sync delivered the plugin without its content (only plugin.json on the Mac).
+function prunePlaywrightCore(root) {
+  const walkDirs = (d, out = []) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (e.name === 'playwright-core') out.push(f); else walkDirs(f, out); } } return out; };
+  let n = 0;
+  for (const pc of walkDirs(root)) {
+    for (const rel of ['bin', 'types', 'index.d.ts', path.join('lib', 'vite'), path.join('lib', 'tools', 'skills'), path.join('lib', 'tools', 'trace'), path.join('lib', 'tools', 'cli-client', 'skill'), path.join('lib', 'xdg-open')]) {
+      const f = path.join(pc, rel); if (fs.existsSync(f)) { fs.rmSync(f, { recursive: true, force: true }); n++; }
+    }
+  }
+  const left = []; const scan = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) scan(f); else if (e.name === 'SKILL.md' && /vendor/.test(f)) left.push(f); } }; scan(root);
+  if (left.length) throw new Error('SKILL.md left inside vendor: ' + left.join(', '));
+  return n;
+}
+console.log(`Pruned playwright-core extras: ${prunePlaywrightCore(outDir)}`);
+
 fs.mkdirSync(path.join(outDir, '.claude-plugin'), { recursive: true });
 fs.writeFileSync(path.join(outDir, '.claude-plugin', 'plugin.json'), JSON.stringify({
   name: NAME,

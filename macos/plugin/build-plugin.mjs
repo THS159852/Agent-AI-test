@@ -2,7 +2,7 @@
 // from this macos/ edition. Skills are NOT included: they are already separate plugins on the account.
 //
 //   node plugin/build-plugin.mjs [outDir]     (default: <Agent-AI-test>/plugins-build/agent-ai-test-macos)
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,7 +16,7 @@ mkdirSync(path.join(out, ".claude-plugin"), { recursive: true });
 mkdirSync(path.join(out, "agents"), { recursive: true });
 
 // --bump: next patch version written back into this script, so each save to claude.ai shows a new number on the Mac
-let VERSION = "1.2.0";
+let VERSION = "1.2.1";
 if (process.argv.includes("--bump")) {
   VERSION = VERSION.replace(/(\d+)$/, (n) => String(Number(n) + 1));
   const self = fileURLToPath(import.meta.url);
@@ -67,3 +67,20 @@ writeFileSync(path.join(out, "agents", "qa-orchestrator.md"), orch.slice(0, oEnd
 cpSync(path.join(edition, "config", "rules"), path.join(out, "config", "rules"), { recursive: true });
 cpSync(path.join(edition, "docs"), path.join(out, "docs"), { recursive: true });
 console.log("Plugin built →", out);
+
+// Plugin copies of playwright-core keep only what runs the browser: its own SKILL.md files (lib/tools/skills, trace,
+// cli-client), install scripts (bin/*.sh, *.ps1), xdg-open, type files and the trace-viewer UI (lib/vite) are left
+// out — with them the claude.ai sync delivered the plugin without its content (only plugin.json on the Mac).
+function prunePlaywrightCore(root) {
+  const walkDirs = (d, out = []) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (e.name === 'playwright-core') out.push(f); else walkDirs(f, out); } } return out; };
+  let n = 0;
+  for (const pc of walkDirs(root)) {
+    for (const rel of ['bin', 'types', 'index.d.ts', path.join('lib', 'vite'), path.join('lib', 'tools', 'skills'), path.join('lib', 'tools', 'trace'), path.join('lib', 'tools', 'cli-client', 'skill'), path.join('lib', 'xdg-open')]) {
+      const f = path.join(pc, rel); if (fs.existsSync(f)) { fs.rmSync(f, { recursive: true, force: true }); n++; }
+    }
+  }
+  const left = []; const scan = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) scan(f); else if (e.name === 'SKILL.md' && /vendor/.test(f)) left.push(f); } }; scan(root);
+  if (left.length) throw new Error('SKILL.md left inside vendor: ' + left.join(', '));
+  return n;
+}
+console.log(`Pruned playwright-core extras: ${prunePlaywrightCore(out)}`);
