@@ -1,13 +1,42 @@
 ---
 name: qa-change-tracker
-description: "Chạy sau khi bạn tự pull code: đọc commit mới của repo local (chỉ đọc), tìm testcase bị ảnh hưởng, cập nhật bảng theo dõi — lần đầu tạo artifact claude.ai (hoặc web local nếu không dùng chung account), các lần sau cập nhật đúng bảng đó. Gõ /qa-change-tracker [thư mục test]."
-argument-hint: "[thư mục test, vd: test] [--phase N]"
+description: "Chạy sau khi bạn tự pull code hoặc tài liệu dự án được cập nhật: đọc commit mới của repo local (chỉ đọc) và/hoặc tài liệu (mọi loại file: md, Word, Excel, PowerPoint, PDF, ảnh…, kể cả issue/document/wiki Backlog), tìm testcase bị ảnh hưởng, cập nhật bảng theo dõi — lần đầu tạo artifact claude.ai (hoặc web local nếu không dùng chung account), các lần sau cập nhật đúng bảng đó. Không có repo vẫn chạy được. Gõ /qa-change-tracker [thư mục test]."
+argument-hint: "[thư mục test, vd: test] [--phase N] [--docs thư mục tài liệu]"
 disable-model-invocation: true
 ---
 
-# QA change tracker — update after a pull
+# QA change tracker — update after a pull or a document update
 
-The user pulls the product repo **by hand**, then types this command. Reply in the user's language.
+The user pulls the product repo **by hand** (when the project has one on this machine) and / or the project documents
+change, then types this command. Reply in the user's language.
+
+**Sources — any mix, whichever the project has:**
+- **Local product repo** (read only) — new commits. Many projects do not allow the repo on the QA machine: then there
+  is no repo and the tracker works from documents only. Never ask the user to clone it.
+- **Documents** — every file type under the doc folders (`--docs`, remembered; found by name next to the test root
+  when not set: documents / docs / spec / design / requirements …): Markdown / text the dev or BrSE gives, Word, Excel,
+  PowerPoint, PDF, HTML, CSV / JSON / YAML, images. Change-log tables give one record per new / changed row; other
+  files one record per added / changed / removed file with the text diff. Files whose text cannot be taken out
+  (images, scanned PDFs, old .doc / .xls) are recorded too, marked `needsAiRead` — open them with the Read tool.
+- **Backlog** (read-only MCP that ships with the kit — the user sets it up in each project, so it exists only in a session
+  opened in the project; no Backlog tools in this session → skip Backlog, say so in one line, never ask for keys;
+  **ask the user before Backlog calls** — one question that lists the exact items to read is enough for that batch).
+  A ticket link / key the user gives → read the issue **and all its comments**, then every Backlog link or key of the
+  same project named in its description or comments (other issues with their comments, wiki pages, documents) — one
+  level deep; go deeper only when the user asks. Save each with
+  `node <RUNTEST>/scripts/tracker-backlog-save.js --test <root> --in <file.json>` (JSON array of MCP responses; an
+  issue with `comments`); its output `links` lists the linked items not saved yet. Files land in
+  `<test root>/_tracker_sources/backlog/`; the next update diffs them like any document.
+- **Slack** (claude.ai Slack connector, read only) — a Slack link the user gives → read that message and its whole
+  thread (and the channel messages around it when the link is a channel), then
+  `node <RUNTEST>/scripts/tracker-source-save.js --test <root> --kind slack --name <short title> --from <link> --in <messages.json>`.
+- **Anything else** — no Backlog or Slack in a project is fine. Any claude.ai connector the user has (Google Drive,
+  Notion, Confluence, Jira, Gmail, …): read what the user points to, save it with `tracker-source-save.js --kind
+  <connector> --name … --from <link> --in <file>`. **Screenshots / photos** the user sends into the project: save the
+  picture with `--kind image --in <picture path>` and also write what it says (every visible requirement, label,
+  message, value) into `--kind text --name <same title> --in <file>`, so the diff works next time. Pasted text →
+  `--kind text`. Tell the user in one line which sources were read and which were not available.
+- Write every JSON / text you pass to these scripts in the scratchpad, not in the project.
 
 **Hard rules**
 - The product repo is **read only, local only**: `git log`, `git show`, `git rev-list`, `git cat-file`. Never push,
@@ -25,18 +54,26 @@ The user pulls the product repo **by hand**, then types this command. Reply in t
 
 ## Steps
 
-1. **Settings.** Read `tracker.config.json`. First run without `source`: find the local repo (a folder with `.git`
-   under the project's `source/`) and confirm it with the user in one question; it is passed as `--source` once.
+1. **Settings.** Read `tracker.config.json`. First run: look for a local repo (a folder with `.git` under the
+   project's `source/`) and for doc folders; confirm both with the user in one question (repo may be "none"); pass
+   `--source` and / or `--docs a,b` once (remembered; `--no-repo` forgets a repo). If the user mentions Backlog
+   items, ask to read them (step "Backlog" above) before the update.
 2. **Slack (optional, read only).** If the config has `slack` (channel ID) and Slack tools exist: read the last 30
    messages; every "deployed — OK · <sha> [time]" is a deployed commit. A sha missing from the local repo
    (`git -C <repo> cat-file -e <sha>^{commit}`) → tell the user DEV has code they have not pulled (do not pull).
    Pass the found ones as `--deployed sha@ddmmyy-hh:mm:ss,…` (time from the message, as ddmmyy-hh:mm:ss).
-3. **Update.** `node <RUNTEST>/scripts/tracker-update.js --test <root> [--source <repo>] [--deployed …] [--phase N]`
-   → JSON: `newChanges`, `needsImpact`, `check`, `artifact`.
-4. **Impact (each id in needsImpact).** Follow "Change tracker" step 3 of the runtest SKILL.md: read the diff, check
-   shared code and who uses it, list affected testcases by sheet + ID with a reason, drafts for screens with no
-   testcase, short English summary; `tracker-apply.js`; then `tracker-site.js` and `tracker-check.js` — fix and repeat
-   until "OK to show". Look at `_check/*.png` once.
+3. **Update.** `node <RUNTEST>/scripts/tracker-update.js --test <root> [--source <repo>] [--docs <folders>] [--deployed …] [--phase N]`
+   → JSON: `newChanges`, `needsImpact`, `docs` (folders, first scan, files to read by eye), `warnings`, `check`, `artifact`.
+4. **Impact (each id in needsImpact) — no change and no case may be missed.** Follow "Change tracker" step 3 of the
+   runtest SKILL.md. Code records: read the diff, check shared code and who uses it. Document records (`source: docs`):
+   read the changed text (`files[0].snippet`, the whole original at `docPath` when `wholeDoc` or the diff is cut,
+   the Read tool for `needsAiRead` files — images, PDFs), split it into single requirement statements (screen /
+   item / rule / message / API / permission / flow), and map **every** statement to the testcases it changes, or to a
+   draft when no testcase covers it, or say plainly "no test impact — <why>" (formatting, typo, other phase, already
+   covered unchanged). List affected testcases by sheet + ID with a reason that quotes the statement, short English
+   summary that says what changed (before → after); `tracker-apply.js`; then `tracker-site.js` and
+   `tracker-check.js` — fix and repeat until "OK to show" (the check fails while a document record is unchecked).
+   Look at `_check/*.png` once.
 5. **Show.**
    - **claude.ai artifact tools available** (publish_files): config has `artifact.slug` → `get_artifact(slug)` for the
      live version and its read mode → `publish_files` with slug, base_version (+ shared_live when the read mode is
@@ -52,4 +89,4 @@ The user pulls the product repo **by hand**, then types this command. Reply in t
    every change with affected testcases ask: regenerate / fix the testcase? fix the test script? rerun? — the user
    approves each by hand. Before changing a testcase or script: `tracker-snapshot.js` (old version kept in
    `update_phase_N/_old/`, never deleted). Record decisions with `tracker-apply.js`, rebuild, check, republish.
-7. **Phase final** only when the user says so: `tracker-scan.js --source <repo> --test <root> --phase N --final`.
+7. **Phase final** only when the user says so: `tracker-scan.js --test <root> --phase N --final`.

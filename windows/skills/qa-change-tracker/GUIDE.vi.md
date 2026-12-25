@@ -1,6 +1,14 @@
 # QA change tracker — hướng dẫn
 
-Pull tay repo sản phẩm xong thì gõ `/qa-change-tracker` (trên Mac: `/playwright-runtest-evidences:qa-change-tracker`).
+Pull tay repo sản phẩm xong, hoặc khi tài liệu dự án được cập nhật, thì gõ `/qa-change-tracker` (trên Mac:
+`/playwright-runtest-evidences:qa-change-tracker`).
+
+- **Không có repo vẫn chạy được:** đọc tài liệu dự án (mọi loại file: md / txt dev đưa, Word, Excel, PowerPoint, PDF,
+  HTML, CSV, JSON, ảnh…) và issue / document / wiki Backlog (hỏi bạn trước khi đọc). Thư mục tài liệu: `--docs <thư mục>`
+  (nhớ cho lần sau), không đưa thì tự tìm thư mục documents / docs / spec… cạnh thư mục test. Mỗi dòng change log mới /
+  sửa, mỗi file thêm / sửa / xoá là một dòng; AI tách từng ý và gán vào testcase / draft hoặc ghi rõ lý do không ảnh hưởng.
+- **Link Backlog** → đọc ticket + mọi comment + các link Backlog nhắc trong đó. **Link Slack** → đọc tin nhắn + thread.
+  Không có Backlog / Slack thì dùng connector khác của claude.ai, hoặc chụp ảnh nội dung gửi vào.
 
 - Chỉ đọc commit mới của repo **local** (không bao giờ push / commit / pull / fetch, không gọi GitHub API).
 - Mỗi commit của dev là một dòng: ID (UPD-001…), thời gian ddmmyy-hh:mm:ss, phạm vi FE / BE / AWS theo file thật (có

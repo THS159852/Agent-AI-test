@@ -78,6 +78,7 @@ td.t{white-space:nowrap}td.info{min-width:330px}@media(min-width:1500px){td.info
 .tall{max-height:72vh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:8px}
 .tall thead th{position:sticky;top:0;background:var(--bg);z-index:1;box-shadow:0 1px 0 var(--line)}
 .more{font-size:13px;color:var(--mute);margin-top:4px}
+.src{display:inline-block;font-size:12px;padding:0 6px;border:1px solid var(--line);border-radius:6px;color:var(--mute)}
 .empty{padding:28px;text-align:center;color:var(--mute);background:var(--soft);border-radius:8px}
 .note{font-size:14px;color:var(--mute);margin-top:6px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
@@ -129,7 +130,7 @@ function home() {
 
 function phasePage(p, view, mod) {
   const base = `p${p.phase}`;
-  const tabs = [['overview', 'Tổng quan', base], ['modules', 'Modules', `${base}-modules`], ['changes', `Thay đổi code (${p.counts.openChanges})`, `${base}-changes`], ['history', 'Lịch sử', `${base}-history`], ['status', 'Status', `${base}-status`]];
+  const tabs = [['overview', 'Tổng quan', base], ['modules', 'Modules', `${base}-modules`], ['changes', `${p.changes.some((c) => c.source === 'docs') ? (p.changes.some((c) => c.source !== 'docs') ? 'Thay đổi code / tài liệu' : 'Thay đổi tài liệu') : 'Thay đổi code'} (${p.counts.openChanges})`, `${base}-changes`], ['history', 'Lịch sử', `${base}-history`], ['status', 'Status', `${base}-status`]];
   const cur = view === 'module' ? 'modules' : view;
   let body = '';
   if (view === 'overview') body = overview(p);
@@ -195,14 +196,14 @@ function changes(p, list, emptyText) {
     const prodF = c.files.filter((f) => !f.test); const testF = c.files.filter((f) => f.test);
     const files = prodF.map(fileRow).join('') + (testF.length ? `<details><summary class="muted">+ ${testF.length} file test (unit / component test của dev)</summary>${testF.map(fileRow).join('')}</details>` : '') + (c.moreFiles ? `<div class="muted">… và ${c.moreFiles} file khác</div>` : '');
     const dec = c.decision ? `<div class="note">Testcase: ${esc(dvn(c.decision.testcase))} · Script: ${esc(dvn(c.decision.script))} · Chạy lại: ${esc(dvn(c.decision.rerun))}</div>` : '';
-    return `<tr data-sc="${esc((c.scope || []).join(' '))}"><td class="id">${esc(c.id)}<div class="muted">${esc(c.short)}</div></td><td class="t">${esc(c.time)}${c.deployedAt ? `<div class="note">DEV deploy ${esc(c.deployedAt)}</div>` : ''}</td>
-    <td>${(c.scope || []).map((x) => (c.sharedOnly || []).includes(x) ? `<span class="scope s-${esc(slug(x))} sh" title="Chỉ qua gói dùng chung, không sửa code ${esc(x)} trực tiếp">${esc(x)} · gói chung</span>` : `<span class="scope s-${esc(slug(x))}">${esc(x)}</span>`).join(' ')}${c.scopeNote ? `<div class="note warn">⚠ ${esc(scopeVn(c.scopeNote))}</div>` : ''}</td>
+    return `<tr data-sc="${esc((c.scope || []).join(' '))}"><td class="id">${esc(c.id)}<div class="muted">${c.source === 'docs' ? `<span class="src" title="Thay đổi từ tài liệu${c.needsAiRead ? ' — AI đọc file gốc' : ''}${c.wholeDoc ? ' — chưa có bản cũ để so, xem toàn bộ tài liệu' : ''}">tài liệu</span>` : esc(c.short)}</div></td><td class="t">${esc(c.dateOnly ? `${c.time.slice(0, 6)}` : c.time)}${c.dateOnly ? '<div class="note">tài liệu chỉ ghi ngày</div>' : ''}${c.deployedAt ? `<div class="note">DEV deploy ${esc(c.deployedAt)}</div>` : ''}</td>
+    <td>${(c.scope || []).map((x) => (c.sharedOnly || []).includes(x) ? `<span class="scope s-${esc(slug(x))} sh" title="Chỉ qua gói dùng chung, không sửa code ${esc(x)} trực tiếp">${esc(x)} · gói chung</span>` : `<span class="scope s-${esc(slug(x))}">${esc(x)}</span>`).join(' ')}${c.scopeNote ? (/^From the document text/.test(c.scopeNote) ? `<div class="note">${esc(scopeVn(c.scopeNote))}</div>` : `<div class="note warn">⚠ ${esc(scopeVn(c.scopeNote))}</div>`) : ''}</td>
     <td><div class="cap">${labelCell(c.labels || [])}</div><div class="note">${esc(c.author)}</div></td>
     <td class="info"><b>${esc(c.summary || c.subject)}</b>${c.summary ? `<div class="note">${esc(c.subject)}</div>` : ''}<div class="cap" style="margin-top:8px">${files}</div>${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}</td>
     <td><div class="cap">${imp}${dr}</div>${pending}</td><td class="stc">${stv(c.status)}${dec}</td></tr>`;
   }).join('')}</tbody></table></div><p class="note">Rê chuột (hoặc chạm) vào tên file để xem đoạn code đã đổi.</p>`;
 }
-const scopeVn = (n) => n.replace(/^Dev did not label the scope — files show (.*)$/, 'Dev không ghi phạm vi — theo file là $1').replace(/^Label says (.*?); also changes a shared package \((.*)\) that (.*) uses$/, 'Label ghi $1; có sửa gói dùng chung ($2) mà $3 cũng dùng').replace(/^Label says (.*) but files also change (.*) code$/, 'Label ghi $1 nhưng file thực tế có sửa cả code $2');
+const scopeVn = (n) => n.replace(/^From the document text — (.*)$/, 'Theo nội dung tài liệu — $1').replace(/^Document change — scope not clear from the text, read it$/, 'Thay đổi tài liệu — chưa rõ phạm vi, cần đọc').replace(/^Dev did not label the scope — files show (.*)$/, 'Dev không ghi phạm vi — theo file là $1').replace(/^Label says (.*?); also changes a shared package \((.*)\) that (.*) uses$/, 'Label ghi $1; có sửa gói dùng chung ($2) mà $3 cũng dùng').replace(/^Label says (.*) but files also change (.*) code$/, 'Label ghi $1 nhưng file thực tế có sửa cả code $2');
 function labelCell(ls) {
   const g = { type: [], backlog: [], pr: [], spec: [] };
   for (const l of ls) (/^spec /.test(l) ? g.spec : /^PR #/.test(l) ? g.pr : /^\w+(\([^)]+\))?$/.test(l) && !/-\d+$/.test(l) ? g.type : g.backlog).push(l);

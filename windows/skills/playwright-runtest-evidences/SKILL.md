@@ -743,7 +743,7 @@ a table of FAIL & BLOCKED with reason and evidence folder, the bug report paths 
 comparison with the previous run (new FAIL / fixed / still FAIL, changed screens), the testcase update suggestions
 (`report/testcase_suggestions.md`), pre-execution findings that remain open, and analysis limitations.
 
-## Change tracker — dev code changes → affected testcases (per phase)
+## Change tracker — dev code / document changes → affected testcases (per phase)
 
 Use when the user says they pulled new code, asks which cases a dev change affects, or asks for the tracker page. The
 user's command for it is **`/qa-change-tracker`** (skill next to this one): it runs `scripts/tracker-update.js` (scan +
@@ -752,18 +752,32 @@ artifact on the first run and updates the same one later (slug kept with `--set-
 local web (`--serve`) where claude.ai artifacts are not available.
 **Never push, commit, pull or fetch in the product repo — read only (`git log` / `git show` / `rev-list`). The user
 pulls; update the tracker only after that.** Do not open other files of a `.ssh` folder that holds the repo.
+**No repo on the machine** (the project does not allow it / not cloned) is normal: the tracker then works from the
+project **documents** (`--docs`, any file type — md / txt from the dev, Word, Excel, PowerPoint, PDF, HTML, CSV,
+JSON, images; lib/tracker-docs.js) and from **Backlog** issues / documents / wiki the user lets you read (read-only MCP,
+ask before the calls; a ticket = issue + all comments + the Backlog links / keys named in them, one level) saved with
+`scripts/tracker-backlog-save.js` into `<test root>/_tracker_sources/backlog/`; Slack threads, other claude.ai connectors,
+screenshots (picture + what it says) and pasted text saved with `scripts/tracker-source-save.js` into
+`<test root>/_tracker_sources/<kind>/`. A project without Backlog or Slack works the same with whatever it has. With
+a repo, documents are scanned too, so spec changes are caught next to code changes. Document records: change-log
+rows (ID like CHG-506 / CR-3 in the first column) → one record per new / changed row; other files → one per added /
+changed / removed file with the text diff; first scan = rows dated from the day the phase was first run and files
+modified since then (whole document to review); `needsAiRead` = no text could be taken out → open it with Read.
 
 1. **Slack (if the Slack tools exist):** read the dev-notice channel the user named; each "DEV deployed — OK · <sha>
    [time]" gives a deployed commit. If a sha is not in the local repo (`git cat-file -e <sha>^{commit}`), tell the user to
    pull first. Pass them as `--deployed sha@ddmmyy-hh:mm:ss,…`.
-2. **Scan:** `node <SKILL_DIR>/scripts/tracker-scan.js --source <repo> --test <test root> --phase <N> [--deployed …]`
+2. **Scan:** `node <SKILL_DIR>/scripts/tracker-scan.js --test <test root> --phase <N> [--source <repo>] [--docs <folders>] [--deployed …]`
    → one record per commit, ID `UPD-001…` (CHG-xxx is the project's spec change log), merges skipped (their branch
    name gives the Backlog key): time ddmmyy-hh:mm:ss, dev labels from the LOCAL repo only (GitHub PR labels are not in
    git): squash title `type(scope)`, every sub-commit `* type(scope):` of the squash body, `Refs: NC-xx`, PR #, the spec
    `CHG-xxx` the body names, **real scope FE / BE / AWS from the files** (+ a warning when the dev's
    label is missing or different), files, masked code per file, candidate testcases (same screen / API / message ID).
    CI / docs / build / test-only commits are set to "No test impact".
-3. **Impact analysis (you):** for each open change read the diff (`git show <sha> -- <file>`). Besides the named screen,
+3. **Impact analysis (you) — nothing missed, every statement accounted for.** Document records: read the changed text
+   (the original file when `wholeDoc`, `needsAiRead` or the diff is cut), split it into single requirement statements and
+   map each one to the testcases it changes, to a draft when none covers it, or to "no test impact — <why>"; the reason
+   quotes the statement and says before → after. Code records: for each open change read the diff (`git show <sha> -- <file>`). Besides the named screen,
    check **shared code** (components, API error parser, layout CSS, i18n, form rules, API framework / dependency bumps)
    and grep who uses it in the phase's screens. List affected testcases by **sheet + ID** with a one-line reason. A
    changed screen with no testcase → **draft cases** (`DRAFT-SCR204-001`, sheet "Draft SCR-204", title Verify…) for
@@ -774,7 +788,7 @@ pulls; update the tracker only after that.** Do not open other files of a `.ssh`
    Search / filter, Create, Save / update, Delete, Click / navigation, Display / layout, Export / download…) / Code
    changes (open) / History (log + closed changes) / Status; code shows on hover of a file name).
 5. **Re-check before showing (user rule):** `node scripts/tracker-check.js --test <root>` must print "OK to show"
-   (data checks + the page in headless Chromium at 1280 px and 400 px). Fix every problem and run it again first.
+   (data checks + the page in headless Chromium at 1910 px, 1280 px and 400 px; a document record left unchecked fails). Fix every problem and run it again first.
    Look at `_check/*.png` once.
 6. **Show:** shared claude.ai account → publish the two files as one artifact (`publish_files`: index.html + data.json;
    republish the same slug each update; keep the slug in tracker.json "artifact"). No claude.ai artifacts (machine that

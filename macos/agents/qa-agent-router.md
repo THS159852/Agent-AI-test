@@ -65,7 +65,7 @@ If a Backlog key or URL is present, read the ticket before routing.
 | **Several tasks at once — plan, split to sub-agents, merge** (user types `/qa-orchestrator` or starts `claude --agent qa-orchestrator`) | **qa-orchestrator** | `skills/qa-orchestrator/SKILL.md` |
 | **Install the whole QA kit into another project** (`/qa-kit-inherit`) | **qa-kit-inherit** | `skills/qa-kit-inherit/SKILL.md` |
 | **Update a project that inherited the QA kit** (`/qa-kit-update`) | **qa-kit-update** | `skills/qa-kit-update/SKILL.md` |
-| **Dev pushed code, the user pulled it — which testcases are affected** (`/qa-change-tracker`) | **qa-change-tracker** | `skills/qa-change-tracker/SKILL.md` |
+| **Dev pushed code (user pulled) or project docs / Backlog changed — which testcases are affected; works without a repo** (`/qa-change-tracker`) | **qa-change-tracker** | `skills/qa-change-tracker/SKILL.md` |
 
 ### Multi-skill chains (when user asks for a full pack)
 

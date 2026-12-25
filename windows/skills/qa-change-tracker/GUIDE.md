@@ -1,6 +1,14 @@
 # QA change tracker — guide
 
-Type `/qa-change-tracker` after you pulled the product repo by hand (on the Mac: `/playwright-runtest-evidences:qa-change-tracker`).
+Type `/qa-change-tracker` after you pulled the product repo by hand, or when the project documents changed (on the Mac:
+`/playwright-runtest-evidences:qa-change-tracker`).
+
+- **Works without a repo:** reads the project documents (any file type: md / txt from the dev, Word, Excel, PowerPoint,
+  PDF, HTML, CSV, JSON, images) and Backlog issues / documents / wiki (asks before reading). Doc folders: `--docs <folder>`
+  (remembered), else folders named documents / docs / spec… next to the test folder. Each new / changed change-log row and
+  each added / changed / removed file is a row; the AI maps every changed statement to testcases / drafts or says why not.
+- **Backlog link** → the ticket + all comments + the Backlog links named in them. **Slack link** → the message + thread.
+  No Backlog / Slack → any other claude.ai connector, or screenshots of the content sent into the project.
 
 - Reads the new commits of the **local** repo only (never pushes, commits, pulls or fetches; no GitHub API).
 - One row per dev commit: ID (UPD-001…), time ddmmyy-hh:mm:ss, scope FE / BE / AWS from the real files (warning when the

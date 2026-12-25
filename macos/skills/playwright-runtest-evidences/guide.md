@@ -560,7 +560,21 @@ testcase của công ty, cột Result ghi giá trị của template (OK / NG / Q
 - Step lỗi → các step sau ghi CNT (không chạy tới). Lỗi ở phần precondition/setup → BLOCKED.
 - Phân biệt rõ: **FAIL** = ứng dụng sai so với expected; **BLOCKED** = không thể kiểm tra được.
 
-## 8b. Theo dõi thay đổi code của dev → testcase bị ảnh hưởng (theo phase)
+## 8b. Theo dõi thay đổi code / tài liệu của dev → testcase bị ảnh hưởng (theo phase)
+
+- **Không có repo vẫn chạy được.** Nhiều dự án không cho clone repo về máy QA: khi đó tracker đọc **tài liệu của dự án**
+  (mọi loại file: md / txt dev đưa, Word, Excel, PowerPoint, PDF, HTML, CSV, JSON, ảnh…) và **Backlog** (issue /
+  document / wiki — AI hỏi bạn trước mỗi lần đọc, chỉ đọc). Có repo thì đọc cả code lẫn tài liệu. Thư mục tài liệu đưa
+  bằng `--docs` (nhớ lại cho các lần sau); không đưa thì tự tìm thư mục tên documents / docs / spec / design… cạnh thư
+  mục test. Bảng change log (dòng bắt đầu bằng mã như CHG-506) → mỗi dòng mới / sửa là một bản ghi; file khác → mỗi file
+  thêm / sửa / xoá là một bản ghi, rê chuột vào tên file để xem phần chữ đã đổi. File không lấy được chữ (ảnh, PDF scan)
+  vẫn được ghi lại và AI mở file gốc để đọc. AI tách từng ý thay đổi và gán vào testcase / draft, hoặc ghi rõ "không ảnh
+  hưởng test — lý do", để không sót ý nào.
+- **Link Backlog:** gửi link ticket → AI đọc ticket, toàn bộ comment, và các link / mã Backlog được nhắc trong mô tả hoặc
+  comment (ticket khác, wiki, document — một tầng). **Link Slack:** AI đọc tin nhắn và cả thread. Backlog / Slack dùng
+  được khi dự án đã setup MCP / connector. Dự án không có Backlog hay Slack vẫn dùng được với connector khác của claude.ai
+  (Google Drive, Notion, Confluence…), hoặc bạn chụp ảnh nội dung gửi vào — AI lưu ảnh và chép lại nội dung chữ để lần
+  sau so khác biệt. Tất cả lưu trong `test/_tracker_sources/`.
 
 - **Không bao giờ push / commit / pull trong repo sản phẩm.** AI chỉ đọc code bạn đã pull về. Bạn pull xong thì báo
   (ví dụ "đã pull code mới"), AI mới cập nhật.

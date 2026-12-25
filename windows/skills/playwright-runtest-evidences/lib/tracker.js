@@ -169,6 +169,10 @@ const AREA_SCOPE = { FE: ['FE'], BE: ['BE'], DB: ['BE'], 'API contract': ['FE', 
 const LABEL_SCOPE = { web: ['FE'], fe: ['FE'], frontend: ['FE'], ui: ['FE'], api: ['BE'], be: ['BE'], backend: ['BE'], db: ['BE'], 'form-rules': ['FE', 'BE'], i18n: ['FE', 'BE'], iac: ['AWS'], infra: ['AWS'], devops: ['AWS'] };
 const ORDER = ['FE', 'BE', 'AWS'];
 function scopeOf(ch) {
+  if (ch.source === 'docs') {   // no code: scope read from the document text
+    const sc = (ch.docScope || []).length ? ch.docScope : ['Spec / docs'];
+    return { scope: sc, sharedOnly: [], labelScope: [], scopeNote: (ch.docScope || []).length ? `From the document text — ${sc.join(' + ')}` : 'Document change — scope not clear from the text, read it' };
+  }
   const prod = (ch.files || []).filter((f) => !f.test);
   const set = new Set(); for (const f of prod) for (const x of AREA_SCOPE[f.area] || []) set.add(x);
   let scope = ORDER.filter((x) => set.has(x));

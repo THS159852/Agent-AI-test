@@ -53,7 +53,7 @@ User nhập yêu cầu → QA Agent Router → Skill phù hợp → Kết quả
 | **Nhiều việc cùng lúc — tự lập kế hoạch, chia sub-agent, gộp kết quả** (`/qa-orchestrator` hoặc `claude --agent qa-orchestrator`) | **`qa-orchestrator`** |
 | **Kế thừa toàn bộ bộ QA vào project khác** (`/qa-kit-inherit`) | **`qa-kit-inherit`** |
 | **Cập nhật project đã kế thừa bộ QA** (`/qa-kit-update`) | **`qa-kit-update`** |
-| **Dev đẩy code mới, bạn đã pull — testcase nào bị ảnh hưởng** (`/qa-change-tracker`) | **`qa-change-tracker`** |
+| **Dev đẩy code mới (bạn đã pull) hoặc tài liệu / Backlog thay đổi — testcase nào bị ảnh hưởng; không có repo vẫn chạy** (`/qa-change-tracker`) | **`qa-change-tracker`** |
 
 ## Ví dụ prompt
 

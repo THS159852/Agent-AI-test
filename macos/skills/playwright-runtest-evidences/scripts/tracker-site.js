@@ -37,7 +37,7 @@ const testRoot = path.resolve(o.test);
     const changes = t.changes.map((ch) => {
       const sc = T.scopeOf(ch);   // always from the files (rules may improve after the scan)
       return {
-        id: ch.id, short: ch.short, time: ch.time, author: ch.author, subject: ch.subject, summary: ch.summary, labels: ch.labels, ...sc,
+        id: ch.id, source: ch.source || 'git', needsAiRead: !!ch.needsAiRead, wholeDoc: !!ch.wholeDoc, dateOnly: !!ch.dateOnly, short: ch.short, time: ch.time, author: ch.author, subject: ch.subject, summary: ch.summary, labels: ch.labels, ...sc,
         status: ch.status, impacts: ch.impacts || [], drafts: ch.drafts || [], decision: ch.decision, note: ch.note || '', deployedAt: ch.deployedAt || '',
         candidateCount: (ch.candidates || []).length, moreFiles: ch.moreFiles || 0,
         files: ch.files.map((f, i) => ({ i, file: f.file, area: f.area, test: f.test, added: f.added, deleted: f.deleted, functions: f.functions, snippet: T.mask(f.snippet || '') })),

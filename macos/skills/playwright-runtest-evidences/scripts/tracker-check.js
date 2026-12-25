@@ -36,7 +36,7 @@ const bad = (m) => problems.push(m); const ok = (m) => notes.push(m);
       if (!c.scope || !c.scope.length) bad(`Phase ${p.phase} ${c.id}: no scope (FE / BE)`);
       if (!c.files.length) bad(`Phase ${p.phase} ${c.id}: no changed file`);
       for (const i of c.impacts) if (!caseKeys.has(`${i.sheet}::${i.id}`) && !(c.drafts || []).some((d) => d.id === i.id)) bad(`Phase ${p.phase} ${c.id}: affected testcase ${i.sheet}/${i.id} does not exist`);
-      const product = (c.scope || []).some((x) => ['FE', 'BE', 'AWS'].includes(x));
+      const product = c.source === 'docs' || (c.scope || []).some((x) => ['FE', 'BE', 'AWS'].includes(x));
       if (!o['allow-unchecked'] && product && c.status === 'New' && !c.impacts.length && !(c.drafts || []).length) bad(`Phase ${p.phase} ${c.id} (${c.short} ${c.subject.slice(0, 60)}): impact not checked yet`);
     }
     ok(`Phase ${p.phase}: ${p.cases.length} testcases, ${p.changes.length} changes, ${p.modules.length} modules`);
