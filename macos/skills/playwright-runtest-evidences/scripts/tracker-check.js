@@ -50,7 +50,7 @@ const bad = (m) => problems.push(m); const ok = (m) => notes.push(m);
   const url = `http://127.0.0.1:${srv.port}/`;
   const browser = await pw.chromium.launch({ headless: true });
   try {
-    for (const [w, h] of [[1280, 900], [400, 860]]) {
+    for (const [w, h] of [[1910, 940], [1280, 900], [400, 860]]) {
       const page = await browser.newPage({ viewport: { width: w, height: h } });
       const errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)/.test(m.text())) errs.push(m.text()); });
       await page.goto(url, { waitUntil: 'load' }); await page.waitForTimeout(300);
@@ -90,6 +90,12 @@ const bad = (m) => problems.push(m); const ok = (m) => notes.push(m);
           await page.keyboard.press('Escape');
         }
         if (w === 1280) { await page.evaluate((hsh) => { location.hash = hsh; }, `#p${p.phase}-modules`); await page.waitForTimeout(150); await page.screenshot({ path: path.join(out, `phase${p.phase}_modules.png`) }); }
+        // cells with 10+ items scroll inside themselves
+        await page.evaluate((hsh) => { location.hash = hsh; }, `#p${p.phase}-changes`); await page.waitForTimeout(250);
+        const longCells = await page.evaluate(() => [...document.querySelectorAll('.cap')].map((el) => ({ n: [...el.querySelectorAll('.it')].filter((x) => x.offsetParent !== null).length, capped: el.scrollHeight > el.clientHeight + 2, tall: el.clientHeight > 380 })).filter((x) => x.n >= 11 || x.tall));
+        const notCapped = longCells.filter((x) => !x.capped || x.tall).length;
+        if (notCapped) bad(`[${w}px] phase ${p.phase}: ${notCapped} cell(s) with more than 10 items do not scroll inside the cell (or are taller than 360 px)`);
+        await page.evaluate((hsh) => { location.hash = hsh; }, `#p${p.phase}-modules`); await page.waitForTimeout(150);
         // module tab chips filter rows
         const chips = page.locator('[data-chips] .chip');
         if (await chips.count() > 1) { await chips.nth(1).click(); const act = await chips.nth(1).getAttribute('data-act'); const wrong = await page.locator(`[data-cases] tbody tr:not([hidden])`).evaluateAll((rs, x) => rs.filter((r) => r.dataset.act !== x).length, act); if (wrong) bad(`[${w}px] phase ${p.phase}: action tab "${act}" shows ${wrong} other row(s)`); }
@@ -99,7 +105,7 @@ const bad = (m) => problems.push(m); const ok = (m) => notes.push(m);
       if (errs.length) bad(`[${w}px] script errors: ${[...new Set(errs)].slice(0, 5).join(' | ')}`);
       await page.close();
     }
-    ok('Page checked at 1280 px and 400 px');
+    ok('Page checked at 1910 px, 1280 px and 400 px');
   } finally { await browser.close(); srv.sv.close(); }
   finish();
 })().catch((e) => { bad(`check crashed: ${e.stack || e.message}`); finish(); });
