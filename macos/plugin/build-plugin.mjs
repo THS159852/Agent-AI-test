@@ -18,7 +18,7 @@ mkdirSync(path.join(out, "agents"), { recursive: true });
 // --bump: next version written back into this script, so each save to claude.ai shows a new number on the Mac.
 // User rule: the patch goes up to 10, then the minor moves on (1.2.10 → 1.3.0).
 const nextVersion = (v) => { const [a, b, c] = v.split(".").map(Number); return c >= 10 ? `${a}.${b + 1}.0` : `${a}.${b}.${c + 1}`; };
-let VERSION = "1.2.5";
+let VERSION = "1.2.6";
 if (process.argv.includes("--bump")) {
   VERSION = nextVersion(VERSION);
   const self = fileURLToPath(import.meta.url);
