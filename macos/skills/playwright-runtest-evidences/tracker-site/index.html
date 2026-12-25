@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA change tracker</title>
+<meta name="claude:search" content="A QA tracker page: choose a test phase, then see its modules with testcases grouped by action, the code changes developers pushed with the testcases each one affects, the change history and the status of every testcase. Hover a changed file to see its code. Like a release impact board or a test management dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5a6070,#9aa1b2);--line:light-dark(#e3e5ea,#262b36);--soft:light-dark(#f4f6f9,#161a22);--blue:light-dark(#0b4f8a,#6fb0ee);--red:light-dark(#c1121f,#ff6b74);--ok:light-dark(#1f7a3f,#5fd38a);--warn:light-dark(#9a6200,#f0b44c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,"Times New Roman",serif;overflow-x:clip}
+h1,h2,h3{line-height:1.05;margin:0;font-weight:600}
+h1{font-size:clamp(32px,4.5vw,48px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px}
+a{color:var(--blue)}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--blue);color:#fff}
+.top .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.top p{margin:6px 0 0;opacity:.85}
+.back{background:transparent;border:1.5px solid #fff;color:#fff;border-radius:6px;padding:10px 16px;min-height:44px}
+.muted{color:var(--mute);font-size:14px}
+.phases{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:18px}
+.phase{display:block;text-align:start;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:22px;min-height:44px}
+.phase:hover{border-color:var(--blue)}
+.phase h3{font-size:26px;margin-bottom:14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:14px}
+.fig b{display:block;font-size:30px;line-height:1.1}
+.fig span{font-size:14px;color:var(--mute)}
+.fig.hot b{color:var(--red)}
+.badge{display:inline-block;font-size:13px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;margin:2px 4px 2px 0}
+.badge.final{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5;padding-inline:max(5vw,16px)}
+.tabs a{flex:none;padding:12px 14px;text-decoration:none;color:var(--ink);border-bottom:3px solid transparent;min-height:44px}
+.tabs a[aria-current=page]{border-color:var(--red);font-weight:600}
+.layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:28px}
+@media(max-width:800px){.layout{grid-template-columns:minmax(0,1fr)}}
+.side a{display:block;padding:10px 12px;border-radius:6px;text-decoration:none;color:var(--ink)}
+.side a[aria-current=page]{background:var(--soft);color:var(--blue);font-weight:600}
+.side small{color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;min-height:40px}
+.chip[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.tools input,.tools select{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:var(--bg);min-height:44px}
+.tools input{flex:1 1 220px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;vertical-align:top;padding:10px 10px;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td.id{white-space:nowrap;font-weight:600}
+.st{display:inline-block;padding:2px 9px;border-radius:5px;font-size:13px;white-space:nowrap;background:var(--soft)}
+.st.hot{background:var(--red);color:#fff}.st.ok{color:var(--ok)}.st.ng{color:var(--red);font-weight:600}.st.wait{color:var(--warn)}
+.file{display:inline-block;border:0;background:none;padding:2px 0;color:var(--blue);text-decoration:underline dotted;text-align:start;overflow-wrap:anywhere;font-size:14px}
+.area{font-size:12px;color:var(--mute);margin-inline-end:6px}
+.case{display:inline-block;font-size:13px;margin:2px 6px 2px 0;white-space:nowrap}
+.case.draft{border:1px dashed var(--mute);padding:0 5px;border-radius:4px}
+.sheet{font-size:13px;color:var(--mute);margin-top:4px}
+.bars div{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr) 48px;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.bars i{display:block;height:14px;background:var(--blue);border-radius:3px}
+.bars i.hot{background:var(--red)}
+#pop{position:fixed;z-index:50;max-width:min(680px,94vw);max-height:60vh;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:0;display:none}
+#pop header{padding:8px 12px;font-size:13px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--soft)}
+#pop pre{margin:0;padding:10px 12px;font:12.5px/1.45 ui-monospace,Consolas,monospace}
+#pop .add{color:var(--ok)}#pop .del{color:var(--red)}#pop .hunk{color:var(--blue)}
+.scope{display:inline-block;font-weight:600;font-size:13px;padding:2px 9px;border-radius:5px;border:1.5px solid var(--line);white-space:nowrap}.scope.s-fe{border-color:var(--blue);color:var(--blue)}.scope.s-be{border-color:var(--red);color:var(--red)}.scope.s-aws{border-color:var(--warn);color:var(--warn)}.note.warn{color:var(--warn)}.scope.sh{border-style:dashed;font-weight:400}
+td.t{white-space:nowrap}td.info{min-width:330px}td.stc{min-width:150px}td.stc .st{white-space:normal}td.title{min-width:300px}details summary{cursor:pointer;margin-top:6px;font-size:14px}
+@media(max-width:600px){td.info,td.title{min-width:0}}
+.badge.ty{border-color:var(--blue);color:var(--blue)}.badge.bk{background:var(--soft);font-weight:600}
+.empty{padding:28px;text-align:center;color:var(--mute);background:var(--soft);border-radius:8px}
+.note{font-size:14px;color:var(--mute);margin-top:6px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div id="app"><div class="band"><div class="wrap"><h1>QA change tracker</h1><p class="muted" id="loading">Đang tải dữ liệu…</p></div></div></div>
+<div id="pop" role="tooltip"><header id="pop-h"></header><pre id="pop-c"></pre></div>
+<script>
+{
+const app = document.getElementById('app');
+const pop = document.getElementById('pop');
+let D = null;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const HOT = new Set(['Affected - retest needed', 'NG']);
+const stClass = (s) => (s === 'Affected - retest needed' ? 'hot' : s === 'NG' ? 'ng' : /^(OK|Retest OK|Retested)$/.test(s) ? 'ok' : /Updating|Waiting|New|Ready|Running|Draft/.test(s) ? 'wait' : '');
+const st = (s) => `<span class="st ${stClass(s)}">${esc(s)}</span>`;
+const CLOSED = new Set(['Retested', 'No test impact', 'Not needed (user)']);
+const VN = { 'Not run': 'Chưa chạy', Draft: 'Draft', 'Affected - retest needed': 'Bị ảnh hưởng – cần chạy lại', 'Updating testcase': 'Đang sửa testcase', 'Updating script': 'Đang sửa script', 'Ready to run': 'Sẵn sàng chạy', Running: 'Đang chạy', OK: 'OK', NG: 'NG', Blocked: 'Blocked', 'In progress': 'In progress', 'Q&A': 'Q&A', CNT: 'CNT', 'Retest OK': 'Retest OK', Obsolete: 'Không còn dùng', New: 'Mới', 'Impact checked': 'Đã kiểm tra ảnh hưởng', 'Waiting for approval': 'Chờ bạn duyệt', 'Testcase updated': 'Đã sửa testcase', 'Script updated': 'Đã sửa script', Retested: 'Đã chạy lại', 'No test impact': 'Không ảnh hưởng test', 'Not needed (user)': 'Không cần (bạn chọn)' };
+const vn = (s) => VN[s] || s;
+const stv = (s) => `<span class="st ${stClass(s)}" title="${esc(s)}">${esc(vn(s))}</span>`;
+
+function route() {
+  const h = location.hash.slice(1);
+  const m = /^p(\d+)(?:-(changes|history|status|modules|m-(.+)))?$/.exec(h);
+  if (!m) return home();
+  const ph = D.phases.find((p) => String(p.phase) === m[1]);
+  if (!ph) return home();
+  const view = m[3] ? 'module' : (m[2] || 'overview');
+  phasePage(ph, view, m[3]);
+}
+
+function home() {
+  const cards = D.phases.map((p) => `<button class="phase" data-go="p${p.phase}">
+    <h3>Phase ${p.phase} ${p.final ? '<span class="badge final">Final</span>' : ''}</h3>
+    <div class="figs">
+      <div class="fig"><b>${p.counts.cases}</b><span>testcase</span></div>
+      <div class="fig ${p.counts.affected ? 'hot' : ''}"><b>${p.counts.affected}</b><span>cần chạy lại</span></div>
+      <div class="fig ${p.counts.openChanges ? 'hot' : ''}"><b>${p.counts.openChanges}</b><span>thay đổi đang mở</span></div>
+    </div>
+    <p class="muted">Lần đọc code gần nhất: ${esc(p.lastScanAt || '—')}${p.head ? ` · commit ${esc(p.head)}` : ''}</p></button>`).join('');
+  app.innerHTML = `<header class="top band"><div class="wrap"><div><h1>Chọn phase</h1><p>Mỗi phase có module, thay đổi code, lịch sử và status riêng.</p></div><p class="muted" style="color:#fff">Cập nhật ${esc(D.generatedAt)}</p></div></header>
+  <main class="band"><div class="wrap">${D.phases.length ? `<div class="phases">${cards}</div>` : '<div class="empty">Chưa có phase nào.</div>'}</div></main>`;
+  document.title = 'QA change tracker';
+}
+
+function phasePage(p, view, mod) {
+  const base = `p${p.phase}`;
+  const tabs = [['overview', 'Tổng quan', base], ['modules', 'Modules', `${base}-modules`], ['changes', `Thay đổi code (${p.counts.openChanges})`, `${base}-changes`], ['history', 'Lịch sử', `${base}-history`], ['status', 'Status', `${base}-status`]];
+  const cur = view === 'module' ? 'modules' : view;
+  let body = '';
+  if (view === 'overview') body = overview(p);
+  else if (view === 'modules' || view === 'module') body = modules(p, mod);
+  else if (view === 'changes') body = changes(p, p.changes.filter((c) => !CLOSED.has(c.status)), 'Chưa có thay đổi nào đang mở.');
+  else if (view === 'history') body = history(p);
+  else body = statusView(p);
+  app.innerHTML = `<header class="top band"><div class="wrap"><div><h1>Phase ${p.phase} ${p.final ? '<span class="badge final">Final</span>' : ''}</h1><p>${esc(p.repo || '')}${p.head ? ` · commit ${esc(p.head)}` : ''} · đọc code lần cuối ${esc(p.lastScanAt || '—')}</p></div><button class="back" data-go="">← Chọn phase</button></div></header>
+  <nav class="tabs">${tabs.map(([k, t, h]) => `<a href="#${h}" ${k === cur ? 'aria-current="page"' : ''}>${esc(t)}</a>`).join('')}</nav>
+  <main class="band"><div class="wrap">${body}</div></main>`;
+  document.title = `Phase ${p.phase} · QA change tracker`;
+  bindTables();
+}
+
+function overview(p) {
+  const byStatus = {}; p.cases.forEach((c) => { byStatus[c.status] = (byStatus[c.status] || 0) + 1; });
+  const max = Math.max(1, ...Object.values(byStatus));
+  const bars = Object.entries(byStatus).sort((a, b) => b[1] - a[1]).map(([s, n]) => `<div><span>${esc(vn(s))}</span><i class="${HOT.has(s) ? 'hot' : ''}" style="width:${(n / max) * 100}%"></i><b>${n}</b></div>`).join('');
+  const open = p.changes.filter((c) => !CLOSED.has(c.status));
+  return `<h2>${p.counts.affected ? `${p.counts.affected} testcase cần chạy lại vì code thay đổi` : 'Không có testcase nào bị ảnh hưởng bởi thay đổi đang mở'}</h2>
+  <div class="figs" style="margin:22px 0">
+    <div class="fig"><b>${p.counts.cases}</b><span>testcase</span></div>
+    <div class="fig ${p.counts.affected ? 'hot' : ''}"><b>${p.counts.affected}</b><span>cần chạy lại</span></div>
+    <div class="fig"><b>${p.counts.openChanges}</b><span>thay đổi đang mở</span></div>
+    <div class="fig"><b>${p.counts.drafts}</b><span>testcase draft</span></div>
+    <div class="fig"><b>${p.modules.length}</b><span>module</span></div>
+  </div>
+  <h3>Status testcase</h3><div class="bars" style="margin:12px 0 28px">${bars || '<div class="empty">Chưa có testcase.</div>'}</div>
+  <h3>Thay đổi đang mở</h3>${changes(p, open.slice(-10).reverse(), 'Không có thay đổi đang mở.')}`;
+}
+
+function modules(p, mod) {
+  const cur = mod ? p.modules.find((m) => slug(m.id) === mod) : p.modules[0];
+  const side = p.modules.map((m) => `<a href="#p${p.phase}-m-${slug(m.id)}" ${cur && m.id === cur.id ? 'aria-current="page"' : ''}>${esc(m.id)}${m.name ? ` <small>${esc(m.name)}</small>` : ''}<br><small>${m.count} case${m.affected ? ` · ${m.affected} cần chạy lại` : ''}</small></a>`).join('');
+  if (!cur) return '<div class="empty">Chưa có testcase.</div>';
+  const list = p.cases.filter((c) => c.module === cur.id);
+  const acts = [...new Set(list.map((c) => c.action))];
+  return `<div class="layout"><nav class="side">${side}</nav><section>
+    <h2>${esc(cur.id)} ${esc(cur.name || '')}</h2>
+    <div class="chips" data-chips>${['Tất cả', ...acts].map((a, i) => `<button class="chip" data-act="${esc(i ? a : '')}" aria-pressed="${i ? 'false' : 'true'}">${esc(a)} <small>${i ? list.filter((c) => c.action === a).length : list.length}</small></button>`).join('')}</div>
+    ${caseTable(list, true)}</section></div>`;
+}
+
+function caseTable(list, withTools) {
+  const statuses = [...new Set(list.map((c) => c.status))];
+  return `${withTools ? `<div class="tools"><input type="search" placeholder="Tìm ID, tên, sheet…" aria-label="Tìm testcase" data-q><select aria-label="Lọc status" data-s><option value="">Mọi status</option>${statuses.map((s) => `<option value="${esc(s)}">${esc(vn(s))}</option>`).join('')}</select></div>` : ''}
+  <div class="scroll"><table class="stack" data-cases><thead><tr><th>ID</th><th>Sheet</th><th>Testcase</th><th>Nhóm</th><th>Status</th><th>Lần chạy gần nhất</th><th>Do thay đổi</th></tr></thead><tbody>
+  ${list.map((c) => `<tr data-act="${esc(c.action)}" data-st="${esc(c.status)}" data-txt="${esc(`${c.id} ${c.sheet} ${c.title} ${c.file}`.toLowerCase())}"><td class="id">${esc(c.id)}</td><td>${esc(c.sheet)}<div class="sheet">${esc(c.file)}</div></td><td class="title">${esc(c.title)}</td><td>${esc(c.action)}</td><td>${stv(c.status)}</td><td class="muted">${esc(c.lastRun || '—')}</td><td>${(c.changes || []).map((x) => `<a href="#p${c.phase}-changes">${esc(x)}</a>`).join(' ')}</td></tr>`).join('')}
+  </tbody></table></div>${list.length ? '' : '<div class="empty">Không có testcase.</div>'}`;
+}
+
+function changes(p, list, emptyText) {
+  if (!list.length) return `<div class="empty">${esc(emptyText)}</div>`;
+  const scopes = [...new Set(list.flatMap((c) => c.scope || []))];
+  const chips = `<div class="chips" data-scopes>${['Tất cả', ...scopes].map((x, i) => `<button class="chip" data-sc="${esc(i ? x : '')}" aria-pressed="${i ? 'false' : 'true'}">${esc(x)} <small>${i ? list.filter((c) => (c.scope || []).includes(x)).length : list.length}</small></button>`).join('')}</div>`;
+  return `${chips}<div class="scroll"><table class="stack" data-changes><thead><tr><th>ID</th><th>Thời gian update</th><th>Phạm vi</th><th>Label của dev</th><th>Thông tin update</th><th>Testcase bị ảnh hưởng</th><th>Trạng thái</th></tr></thead><tbody>
+  ${list.map((c) => {
+    const bySheet = {}; (c.impacts || []).forEach((i) => { (bySheet[i.sheet || '—'] = bySheet[i.sheet || '—'] || []).push(i); });
+    const imp = Object.entries(bySheet).map(([s, xs]) => `<div class="sheet">${esc(s)}</div>${xs.map((i) => `<span class="case" title="${esc(i.reason || '')}">${esc(i.id)}</span>`).join('')}`).join('');
+    const dr = (c.drafts || []).length ? `<div class="sheet">Draft (chưa có testcase)</div>${c.drafts.map((d) => `<span class="case draft" title="${esc(d.title || '')}">${esc(d.id)}</span>`).join('')}` : '';
+    const pending = !imp && !dr ? (c.status === 'No test impact' ? '<span class="muted">Không ảnh hưởng</span>' : `<span class="muted">Chưa kiểm tra${c.candidateCount ? ` (${c.candidateCount} case có thể liên quan)` : ''}</span>`) : '';
+    const fileRow = (f) => `<div><span class="area">${esc(f.area)}${f.test ? ' · test' : ''}</span><button class="file" data-ph="${p.phase}" data-ch="${esc(c.id)}" data-f="${esc(f.i)}">${esc(f.file)}</button> <small class="muted">+${f.added}/−${f.deleted}</small></div>`;
+    const prodF = c.files.filter((f) => !f.test); const testF = c.files.filter((f) => f.test);
+    const files = prodF.map(fileRow).join('') + (testF.length ? `<details><summary class="muted">+ ${testF.length} file test (unit / component test của dev)</summary>${testF.map(fileRow).join('')}</details>` : '') + (c.moreFiles ? `<div class="muted">… và ${c.moreFiles} file khác</div>` : '');
+    const dec = c.decision ? `<div class="note">Testcase: ${esc(dvn(c.decision.testcase))} · Script: ${esc(dvn(c.decision.script))} · Chạy lại: ${esc(dvn(c.decision.rerun))}</div>` : '';
+    return `<tr data-sc="${esc((c.scope || []).join(' '))}"><td class="id">${esc(c.id)}<div class="muted">${esc(c.short)}</div></td><td class="t">${esc(c.time)}${c.deployedAt ? `<div class="note">DEV deploy ${esc(c.deployedAt)}</div>` : ''}</td>
+    <td>${(c.scope || []).map((x) => (c.sharedOnly || []).includes(x) ? `<span class="scope s-${esc(slug(x))} sh" title="Chỉ qua gói dùng chung, không sửa code ${esc(x)} trực tiếp">${esc(x)} · gói chung</span>` : `<span class="scope s-${esc(slug(x))}">${esc(x)}</span>`).join(' ')}${c.scopeNote ? `<div class="note warn">⚠ ${esc(scopeVn(c.scopeNote))}</div>` : ''}</td>
+    <td>${labelCell(c.labels || [])}<div class="note">${esc(c.author)}</div></td>
+    <td class="info"><b>${esc(c.summary || c.subject)}</b>${c.summary ? `<div class="note">${esc(c.subject)}</div>` : ''}<div style="margin-top:8px">${files}</div>${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}</td>
+    <td>${imp}${dr}${pending}</td><td class="stc">${stv(c.status)}${dec}</td></tr>`;
+  }).join('')}</tbody></table></div><p class="note">Rê chuột (hoặc chạm) vào tên file để xem đoạn code đã đổi.</p>`;
+}
+const scopeVn = (n) => n.replace(/^Dev did not label the scope — files show (.*)$/, 'Dev không ghi phạm vi — theo file là $1').replace(/^Label says (.*?); also changes a shared package \((.*)\) that (.*) uses$/, 'Label ghi $1; có sửa gói dùng chung ($2) mà $3 cũng dùng').replace(/^Label says (.*) but files also change (.*) code$/, 'Label ghi $1 nhưng file thực tế có sửa cả code $2');
+function labelCell(ls) {
+  const g = { type: [], backlog: [], pr: [], spec: [] };
+  for (const l of ls) (/^spec /.test(l) ? g.spec : /^PR #/.test(l) ? g.pr : /^\w+(\([^)]+\))?$/.test(l) && !/-\d+$/.test(l) ? g.type : g.backlog).push(l);
+  const b = (xs, cls = '') => xs.map((x) => `<span class="badge ${cls}">${esc(x)}</span>`).join('');
+  return [b(g.type, 'ty'), b(g.backlog, 'bk'), b(g.pr), g.spec.length ? `<div class="note">Spec: ${esc(g.spec.map((x) => x.slice(5)).join(', '))}</div>` : ''].join('') || '<span class="muted">(không có)</span>';
+}
+const dvn = (d) => ({ pending: 'chờ duyệt', approved: 'đã duyệt', done: 'đã làm', rejected: 'không cần', 'n/a': '—' }[d] || d || '—');
+
+function history(p) {
+  const closed = p.changes.filter((c) => CLOSED.has(c.status)).slice().reverse();
+  const ev = p.history.slice().reverse();
+  return `<h2>Lịch sử thay đổi</h2>
+  <h3 style="margin-top:22px">Nhật ký</h3>
+  ${ev.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Thời gian</th><th>Loại</th><th>Nội dung</th></tr></thead><tbody>${ev.map((h) => `<tr><td class="id">${esc(h.at)}</td><td>${esc(h.type)}</td><td>${esc(h.text)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Chưa có.</div>'}
+  <h3 style="margin-top:28px">Thay đổi đã đóng</h3>${changes(p, closed, 'Chưa có thay đổi nào đã đóng.')}`;
+}
+
+function statusView(p) {
+  const byStatus = {}; p.cases.forEach((c) => { byStatus[c.status] = (byStatus[c.status] || 0) + 1; });
+  const max = Math.max(1, ...Object.values(byStatus));
+  return `<h2>Status testcase</h2><div class="bars" style="margin:16px 0 24px">${Object.entries(byStatus).sort((a, b) => b[1] - a[1]).map(([s, n]) => `<div><span>${esc(vn(s))}</span><i class="${HOT.has(s) ? 'hot' : ''}" style="width:${(n / max) * 100}%"></i><b>${n}</b></div>`).join('')}</div>${caseTable(p.cases, true)}`;
+}
+
+function bindTables() {
+  for (const box of app.querySelectorAll('[data-scopes]')) {
+    const tb = box.nextElementSibling.querySelector('[data-changes]');
+    for (const b of box.querySelectorAll('.chip')) b.addEventListener('click', () => { for (const x of box.querySelectorAll('.chip')) x.setAttribute('aria-pressed', String(x === b)); for (const r of tb.tBodies[0].rows) r.hidden = !!b.dataset.sc && !r.dataset.sc.split(' ').includes(b.dataset.sc); });
+  }
+  const tbl = app.querySelector('[data-cases]'); if (!tbl) return;
+  const q = app.querySelector('[data-q]'); const s = app.querySelector('[data-s]');
+  let act = '';
+  const apply = () => { const t = (q?.value || '').toLowerCase(); const sv = s?.value || ''; for (const r of tbl.tBodies[0].rows) r.hidden = !((!act || r.dataset.act === act) && (!sv || r.dataset.st === sv) && (!t || r.dataset.txt.includes(t))); };
+  q?.addEventListener('input', apply); s?.addEventListener('change', apply);
+  for (const b of app.querySelectorAll('[data-chips] .chip')) b.addEventListener('click', () => { act = b.dataset.act; for (const x of app.querySelectorAll('[data-chips] .chip')) x.setAttribute('aria-pressed', String(x === b)); apply(); });
+}
+
+// hover / tap a file → its changed code
+let hideT = 0; let shownAt = 0; let shownFor = null;
+function showCode(btn) {
+  if (shownFor !== btn || pop.style.display !== 'block') shownAt = Date.now();
+  shownFor = btn;
+  const ph = D.phases.find((p) => String(p.phase) === btn.dataset.ph);
+  const ch = ph && ph.changes.find((c) => c.id === btn.dataset.ch);
+  const f = ch && ch.files.find((x) => String(x.i) === btn.dataset.f);
+  if (!f) return;
+  document.getElementById('pop-h').textContent = `${ch.id} · ${f.file}${f.functions && f.functions.length ? ` · ${f.functions.join(' | ')}` : ''}`;
+  const pre = document.getElementById('pop-c');
+  pre.innerHTML = (f.snippet || '(không có đoạn code — file sinh tự động, lock file hoặc file nhị phân)').split('\n').map((l) => `<span class="${l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}">${esc(l)}</span>`).join('\n');
+  pop.style.display = 'block';
+  // beside the file column, on the side with more room, never over the file names; below only on narrow screens
+  const r = btn.getBoundingClientRect(); const cell = (btn.closest('td') || btn).getBoundingClientRect();
+  const right = innerWidth - cell.right - 16; const left = cell.left - 16;
+  let x; let y;
+  if (Math.max(right, left) >= 360) {
+    const room = Math.max(right, left); pop.style.width = `${Math.min(680, room)}px`;
+    const w = pop.offsetWidth; x = right >= left ? cell.right + 8 : cell.left - w - 8; y = r.top - 20;
+  } else {
+    pop.style.width = ''; const w = pop.offsetWidth; const h0 = pop.offsetHeight;
+    x = Math.min(r.left, innerWidth - w - 8); y = r.bottom + 6; if (y + h0 > innerHeight - 8) y = r.top - h0 - 6;
+  }
+  const h = pop.offsetHeight; y = Math.max(8, Math.min(y, innerHeight - h - 8));
+  pop.style.left = `${Math.max(8, x)}px`; pop.style.top = `${y}px`;
+}
+const hideSoon = () => { clearTimeout(hideT); hideT = setTimeout(() => { pop.style.display = 'none'; }, 250); };
+app.addEventListener('mouseover', (e) => { const b = e.target.closest('.file'); if (b) { clearTimeout(hideT); showCode(b); } });
+app.addEventListener('mouseout', (e) => { if (e.target.closest('.file')) hideSoon(); });
+app.addEventListener('focusin', (e) => { const b = e.target.closest('.file'); if (b) showCode(b); });
+app.addEventListener('focusout', (e) => { if (e.target.closest('.file')) hideSoon(); });
+pop.addEventListener('mouseenter', () => clearTimeout(hideT));
+pop.addEventListener('mouseleave', hideSoon);
+app.addEventListener('click', (e) => {
+  const b = e.target.closest('.file'); if (b) { e.preventDefault(); if (pop.style.display === 'block' && shownFor === b && Date.now() - shownAt > 500) pop.style.display = 'none'; else showCode(b); return; }
+  const g = e.target.closest('[data-go]'); if (g) { location.hash = g.dataset.go ? `#${g.dataset.go}` : ''; if (!g.dataset.go) route(); }
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.style.display = 'none'; });
+addEventListener('scroll', () => { pop.style.display = 'none'; }, { passive: true });
+addEventListener('hashchange', () => { pop.style.display = 'none'; route(); scrollTo(0, 0); });
+
+const embedded = document.getElementById('tracker-data');
+(embedded ? Promise.resolve(JSON.parse(embedded.textContent)) : fetch('data.json', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }))
+  .then((d) => {
+    D = d; route();
+    if (!embedded && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) setInterval(() => fetch('data.json', { cache: 'no-store' }).then((r) => r.json()).then((n) => { if (n.generatedAt !== D.generatedAt && pop.style.display !== 'block') { D = n; route(); } }).catch(() => {}), 15000);
+  })
+  .catch((e) => { const l = document.getElementById('loading'); if (l) l.textContent = `Không đọc được data.json (${e.message}). Mở trang qua web local (node scripts/tracker-serve.js) hoặc artifact.`; });
+}
+</script>
+</body>
+</html>

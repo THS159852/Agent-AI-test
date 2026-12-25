@@ -560,6 +560,31 @@ testcase của công ty, cột Result ghi giá trị của template (OK / NG / Q
 - Step lỗi → các step sau ghi CNT (không chạy tới). Lỗi ở phần precondition/setup → BLOCKED.
 - Phân biệt rõ: **FAIL** = ứng dụng sai so với expected; **BLOCKED** = không thể kiểm tra được.
 
+## 8b. Theo dõi thay đổi code của dev → testcase bị ảnh hưởng (theo phase)
+
+- **Không bao giờ push / commit / pull trong repo sản phẩm.** AI chỉ đọc code bạn đã pull về. Bạn pull xong thì báo
+  (ví dụ "đã pull code mới"), AI mới cập nhật.
+- **Lệnh cập nhật:** pull tay xong thì gõ **`/qa-change-tracker`** (trên Mac: `/playwright-runtest-evidences:qa-change-tracker`).
+  Lần đầu lệnh tạo artifact mới (hoặc dựng web local nếu máy không có artifact claude.ai), các lần sau cập nhật đúng
+  artifact / web đó. Không dùng Claude: `node <skill>/scripts/tracker-update.js --test <thư mục test> --serve` (chỉ đọc
+  commit + gợi ý case; phần phân tích ảnh hưởng cần Claude).
+- **Label của dev** lấy từ repo local: tiêu đề commit `feat(web)`, các commit con trong squash (`feat(api)`…),
+  `Refs: NC-xx`, PR #, mã spec `CHG-xxx`. Label đánh trên GitHub PR không có trong git nên không đọc được (AI chỉ đọc repo
+  local). Mã dòng của tracker là `UPD-001…` để không trùng mã CHG của spec.
+- AI đọc kênh Slack thông báo deploy (nếu có) để biết dev đã deploy commit nào mà máy bạn chưa pull → nhắc bạn pull.
+- Mỗi commit của dev là **một dòng**: ID, thời gian (ddmmyy-hh:mm:ss), **Phạm vi FE / BE / AWS tính theo file thật**
+  (có cảnh báo khi dev không ghi nhãn hoặc nhãn sai), label của dev (feat(web), NC-xx, PR #), thông tin update (rê chuột
+  vào tên file để xem đoạn code), testcase bị ảnh hưởng (sheet + ID; màn hình chưa có testcase thì có testcase draft).
+- Trang gồm: chọn phase → Tổng quan / Modules (mỗi nhóm thao tác một tab) / Thay đổi code / Lịch sử / Status; nút
+  **← Chọn phase** để quay lại.
+  - Dùng chung account claude.ai: trang là **artifact**, xem được trên mọi máy Windows / Mac cùng account.
+  - Máy clone từ GitHub: `node <skill>/scripts/tracker-serve.js --test <thư mục test>` → web local giống hệt.
+- AI luôn chạy `tracker-check.js` (kiểm tra dữ liệu + mở trang thật ở 1280px và 400px) và sửa xong mới đưa bạn xem.
+- Khi có case bị ảnh hưởng, AI hỏi bạn từng thay đổi: sửa testcase? sửa script? chạy lại? — bạn duyệt tay. Bản cũ luôn
+  được giữ trong `test/phaseN/update/update_phase_N/_old/` (không xoá). File mới và kết quả chạy nằm trong
+  `update_phase_N/` theo cây giống phase.
+- Phase chỉ "final" khi bạn báo dev không sửa phase đó nữa.
+
 ## 9. Chỉnh kết quả sau khi kiểm tra thủ công
 
 Nếu cần đổi status sau khi tự xem evidence (ví dụ step "not verified" đã được người kiểm tra xác nhận):

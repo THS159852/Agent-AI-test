@@ -90,6 +90,10 @@ calls Backlog, or costs a lot (more than ~6 sub-agents).
   AWS really answers "expired / authentication failed"; the user pastes the new key + Enter and the step continues.
   Keys that do not expire are never asked again. Never ask for a key in the chat, never store it (memory of the run
   only). Start DB / AWS runs in the background and tell the user to paste the key in the Chrome window.
+- **Dev pushed / user pulled new code, or "which cases does this change affect"** → runtest skill section "Change
+  tracker": scan (read only — **never push / commit / pull in the product repo**), impact analysis incl. shared code,
+  tracker page (artifact on a shared claude.ai account, local web otherwise), tracker-check before showing, then ask
+  the user per change: regenerate testcase / fix script / rerun; keep old versions in update_phase_N/_old.
 - **Numbered folders / files never go back** (user rule): after the user deletes an earlier or the latest run / bug /
   testcase file, the next one takes the next number, never a deleted one (runtest and browser-check do it themselves;
   testcase files: `scripts/next-number.js`).

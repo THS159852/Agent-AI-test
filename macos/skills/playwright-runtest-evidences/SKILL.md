@@ -743,6 +743,53 @@ a table of FAIL & BLOCKED with reason and evidence folder, the bug report paths 
 comparison with the previous run (new FAIL / fixed / still FAIL, changed screens), the testcase update suggestions
 (`report/testcase_suggestions.md`), pre-execution findings that remain open, and analysis limitations.
 
+## Change tracker — dev code changes → affected testcases (per phase)
+
+Use when the user says they pulled new code, asks which cases a dev change affects, or asks for the tracker page. The
+user's command for it is **`/qa-change-tracker`** (skill next to this one): it runs `scripts/tracker-update.js` (scan +
+page + check in one go; settings remembered in `<test root>/_change_tracker_site/tracker.config.json`), then creates the
+artifact on the first run and updates the same one later (slug kept with `--set-artifact`), or builds / refreshes the
+local web (`--serve`) where claude.ai artifacts are not available.
+**Never push, commit, pull or fetch in the product repo — read only (`git log` / `git show` / `rev-list`). The user
+pulls; update the tracker only after that.** Do not open other files of a `.ssh` folder that holds the repo.
+
+1. **Slack (if the Slack tools exist):** read the dev-notice channel the user named; each "DEV deployed — OK · <sha>
+   [time]" gives a deployed commit. If a sha is not in the local repo (`git cat-file -e <sha>^{commit}`), tell the user to
+   pull first. Pass them as `--deployed sha@ddmmyy-hh:mm:ss,…`.
+2. **Scan:** `node <SKILL_DIR>/scripts/tracker-scan.js --source <repo> --test <test root> --phase <N> [--deployed …]`
+   → one record per commit, ID `UPD-001…` (CHG-xxx is the project's spec change log), merges skipped (their branch
+   name gives the Backlog key): time ddmmyy-hh:mm:ss, dev labels from the LOCAL repo only (GitHub PR labels are not in
+   git): squash title `type(scope)`, every sub-commit `* type(scope):` of the squash body, `Refs: NC-xx`, PR #, the spec
+   `CHG-xxx` the body names, **real scope FE / BE / AWS from the files** (+ a warning when the dev's
+   label is missing or different), files, masked code per file, candidate testcases (same screen / API / message ID).
+   CI / docs / build / test-only commits are set to "No test impact".
+3. **Impact analysis (you):** for each open change read the diff (`git show <sha> -- <file>`). Besides the named screen,
+   check **shared code** (components, API error parser, layout CSS, i18n, form rules, API framework / dependency bumps)
+   and grep who uses it in the phase's screens. List affected testcases by **sheet + ID** with a one-line reason. A
+   changed screen with no testcase → **draft cases** (`DRAFT-SCR204-001`, sheet "Draft SCR-204", title Verify…) for
+   tracking only. Write a short English summary. Then `node scripts/tracker-apply.js --test <root> --phase <N> patch.json`
+   (format in the script header; it refuses an impact that names a testcase that does not exist).
+4. **Page:** `node scripts/tracker-site.js --test <root>` → `<test root>/_change_tracker_site/index.html + data.json`
+   (all phases: phase picker → phase → tabs Overview / Modules (one tab per action: Language, Validation / error,
+   Search / filter, Create, Save / update, Delete, Click / navigation, Display / layout, Export / download…) / Code
+   changes (open) / History (log + closed changes) / Status; code shows on hover of a file name).
+5. **Re-check before showing (user rule):** `node scripts/tracker-check.js --test <root>` must print "OK to show"
+   (data checks + the page in headless Chromium at 1280 px and 400 px). Fix every problem and run it again first.
+   Look at `_check/*.png` once.
+6. **Show:** shared claude.ai account → publish the two files as one artifact (`publish_files`: index.html + data.json;
+   republish the same slug each update; keep the slug in tracker.json "artifact"). No claude.ai artifacts (machine that
+   cloned from GitHub) → `node scripts/tracker-serve.js --test <root>` (local web, same page and features; reload after
+   each update). Everyone who opens the artifact sees the code snippets: it stays private unless the user shares it.
+7. **Ask the user, per change with affected cases:** regenerate / fix the testcase? fix the test script? rerun? (manual
+   approval each time). Before changing anything: `node scripts/tracker-snapshot.js --test <root> --phase <N> --kind
+   testcase|script --change CHG-xxx <file|folder>` → `update_phase_N/_old/<kind>/v<k>_<ddmmyy-hhmmss>/` (never deleted;
+   the old version is used again if the spec goes back). New testcase files and their runs go in
+   `test/phaseN/update/update_phase_N/` (same tree as the phase: testcase files, result_runtest_*, bug, final_report).
+   Record decisions / statuses with tracker-apply.js (change status: Waiting for approval → Testcase updated → Script
+   updated → Retested; case status overrides), rebuild + check + republish.
+8. **Phase final:** only when the user says dev no longer changes that phase → `tracker-scan.js … --final`; later commits
+   go to the next phase.
+
 ## Statuses
 
 Only these statuses are shown (reports, exports, Excel evidence, comparison, console). There is **no SKIPPED**.

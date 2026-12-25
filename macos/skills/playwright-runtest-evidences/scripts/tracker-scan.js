@@ -1,0 +1,82 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * Read the new commits of the source repo (read only — the user pulls) into the tracker of a phase.
+ *
+ *   node tracker-scan.js --source <repo> --test <test root> --phase 1 [--since <sha>] [--deployed sha@time,sha@time] [--final] [--reopen]
+ *
+ * First scan of a phase without --since: starts after the commit that was HEAD when the phase was first run
+ * (earliest result_runtest_* of the phase), so every change since testing is listed.
+ * Prints a JSON summary for the AI: each new change with its candidate testcases (same screen / API / message ID).
+ * The AI checks them and writes the confirmed impacts with tracker-apply.js.
+ */
+const fs = require('fs');
+const path = require('path');
+const T = require('../lib/tracker');
+const { parseTestcases } = require('../lib');
+
+const a = process.argv.slice(2); const o = {};
+for (let i = 0; i < a.length; i++) if (a[i].startsWith('--')) { const k = a[i].slice(2); o[k] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true; }
+if (!o.test || !o.phase) { console.error('Usage: node tracker-scan.js --source <repo> --test <test root> --phase <N> [--since <sha>] [--deployed sha@ddmmyy-hh:mm:ss,...] [--final] [--reopen]'); process.exit(1); }
+const testRoot = path.resolve(o.test); const phase = Number(o.phase);
+
+(async () => {
+  const t = T.load(testRoot, phase);
+  const now = T.stamp();
+  if (o.final) {
+    t.final = true; t.finalAt = now; t.history.push({ at: now, type: 'final', text: `Phase ${phase} final — dev no longer changes this phase; new commits go to the next phase.` });
+    T.save(testRoot, phase, t); console.log(JSON.stringify({ phase, final: true, at: now })); return;
+  }
+  if (o.reopen) { t.final = false; t.history.push({ at: now, type: 'reopen', text: `Phase ${phase} reopened.` }); }
+  if (t.final && !o.reopen) { console.log(JSON.stringify({ phase, final: true, message: `Phase ${phase} is final since ${t.finalAt}. Scan the next phase, or pass --reopen.` })); return; }
+  const repo = path.resolve(o.source || t.repo || '');
+  if (!fs.existsSync(path.join(repo, '.git'))) { console.error(`Not a git repo: ${repo}`); process.exit(1); }
+
+  // deployed marks from Slack (#…-dev-notice): short sha → time
+  const deployed = {};
+  for (const x of String(o.deployed || '').split(',').filter(Boolean)) { const [s, at] = x.split('@'); deployed[s.trim().slice(0, 7)] = (at || '').trim(); }
+
+  let since = o.since || t.lastCommit;
+  if (!since) {
+    const res = T.latestResults(testRoot, phase); const first = Object.values(res).map((r) => r.at).filter(Boolean).sort()[0];
+    if (first) { try { since = T.git(repo, ['rev-list', '-1', `--before=${first}`, 'HEAD']).trim(); } catch (_) { since = null; } }
+    t.since = since ? { sha: since, reason: `HEAD when phase ${phase} was first run (${first})` } : { sha: null, reason: 'last 30 commits (no run found)' };
+  }
+  const known = new Set(t.changes.map((c) => c.sha));
+  const commits = T.commitsSince(repo, since).filter((c) => c.parents.length < 2 && !known.has(c.sha));
+  const cases = await T.readCases(testRoot, phase, parseTestcases);
+  const modules = new Set(cases.map((c) => c.module));
+  const added = [];
+  for (const c of commits) {
+    const d = T.commitDetail(repo, c.sha);
+    const ch = {
+      id: T.nextChangeId(t), sha: c.sha, short: c.short, time: c.time, author: c.author, subject: c.subject, branch: c.branch,
+      labels: T.labelsOf(c.subject, c.branch, c.body), body: T.mask(c.body).slice(0, 6000), areas: [...new Set(d.files.map((f) => f.area))], files: d.files, moreFiles: d.moreFiles,
+      summary: '', status: T.CHANGE_STATUS.NEW, impacts: [], drafts: [], decision: { testcase: 'pending', script: 'pending', rerun: 'pending' },
+      deployedAt: deployed[c.short.slice(0, 7)] || '', scannedAt: now,
+    };
+    Object.assign(ch, T.scopeOf(ch));
+    const cand = T.candidates(ch, cases);
+    ch.ids = cand.ids; ch.candidates = cand.list;
+    ch.noTestcaseScreens = cand.ids.screens.filter((s) => !modules.has(s));
+    // only CI / docs / build / test files → no test impact (the AI may change it)
+    const prodFiles = d.files.filter((f) => !f.test && !['CI', 'Docs', 'Build / deps'].includes(f.area));
+    if (!prodFiles.length) { ch.status = T.CHANGE_STATUS.NO_IMPACT; ch.summary = 'Only CI / docs / build / test files changed — no product behaviour change.'; }
+    t.changes.push(ch); added.push(ch);
+  }
+  // records of an older version: body + labels again from the local repo (read only)
+  for (const ch of t.changes) if (ch.body === undefined) { try { ch.body = T.mask(T.git(repo, ['log', '-1', '--format=%b', ch.sha]).trim()).slice(0, 6000); ch.labels = T.labelsOf(ch.subject, ch.branch || '', ch.body); } catch (_) { ch.body = ''; } }
+  for (const ch of t.changes) if (!ch.deployedAt && deployed[ch.short.slice(0, 7)]) ch.deployedAt = deployed[ch.short.slice(0, 7)];
+  t.repo = repo;
+  try { t.lastCommit = T.git(repo, ['rev-parse', 'HEAD']).trim(); } catch (_) { /* keep */ }
+  t.lastScanAt = now;
+  t.history.push({ at: now, type: 'scan', text: added.length ? `Scan: ${added.length} new commit(s) ${added[0].short}…${added[added.length - 1].short} (${added.map((x) => x.id).join(', ')}).` : 'Scan: no new commit.' });
+  T.save(testRoot, phase, t);
+  console.log(JSON.stringify({
+    phase, repo, head: t.lastCommit, since: t.since, cases: cases.length, newChanges: added.map((ch) => ({
+      id: ch.id, short: ch.short, time: ch.time, subject: ch.subject, labels: ch.labels, scope: ch.scope, scopeNote: ch.scopeNote, areas: ch.areas, status: ch.status,
+      files: ch.files.map((f) => `${f.area}${f.test ? ' (test)' : ''}: ${f.file} +${f.added}/-${f.deleted}${f.functions.length ? ` [${f.functions.join(' | ')}]` : ''}`),
+      ids: ch.ids, noTestcaseScreens: ch.noTestcaseScreens, candidates: ch.candidates.length, candidateSample: ch.candidates.slice(0, 15).map((x) => `${x.sheet}/${x.id} (${x.why})`),
+    })),
+  }, null, 1));
+})().catch((e) => { console.error(e.stack || e.message); process.exit(1); });

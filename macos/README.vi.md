@@ -20,6 +20,7 @@ User nhập yêu cầu → qa-agent-router (Agent) → skills/<tên>/SKILL.md �
 | **Agent** | Nhận request, phân loại, chọn skill (router — chỉ trong `agents/`) | `agents/qa-agent-router.md` |
 | **Orchestrator** | Agent chạy ở session chính: tự lập kế hoạch, chia task cho các sub-agent + skill (song song khi được), check chéo, gộp 1 kết quả — mở bằng `claude --agent qa-orchestrator` | `agents/qa-orchestrator.md` |
 | **QA kit** | `/qa-kit-inherit`: kế thừa toàn bộ agent, skill, rule, docs, MCP của repo này vào project khác (Windows / macOS). `/qa-kit-update`: cập nhật project đó khi repo đổi (giữ file bạn sửa, không tự xoá) | `skills/qa-kit-inherit`, `skills/qa-kit-update` |
+| **Theo dõi thay đổi** | `/qa-change-tracker`: sau khi bạn tự pull repo sản phẩm, liệt kê từng commit của dev (phạm vi FE / BE, label, rê chuột xem code) cùng testcase bị ảnh hưởng, theo phase — artifact claude.ai (dùng chung account) hoặc web local. Chỉ đọc repo local | `skills/qa-change-tracker` |
 | **Skill** | Xử lý chuyên môn (testcase, plan, ...) | `skills/<tên>/SKILL.md` |
 | **Guide** | Tài liệu cho người (EN + VI)     | `skills/<tên>/GUIDE.vi.md` |
 
