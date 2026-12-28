@@ -764,6 +764,8 @@ rows (ID like CHG-506 / CR-3 in the first column) → one record per new / chang
 changed / removed file with the text diff; first scan = rows dated from the day the phase was first run and files
 modified since then (whole document to review); `needsAiRead` = no text could be taken out → open it with Read.
 
+0. **Pull check:** with a local repo, ask the user first "Đã pull code mới nhất về repo local chưa?" (Yes → continue with
+   `tracker-update.js --pulled yes`; No → stop, read nothing, the user pulls and runs again). Same on every machine.
 1. **Slack (if the Slack tools exist):** read the dev-notice channel the user named; each "DEV deployed — OK · <sha>
    [time]" gives a deployed commit. If a sha is not in the local repo (`git cat-file -e <sha>^{commit}`), tell the user to
    pull first. Pass them as `--deployed sha@ddmmyy-hh:mm:ss,…`.

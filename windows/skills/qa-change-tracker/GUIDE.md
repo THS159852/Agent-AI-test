@@ -3,6 +3,8 @@
 Type `/qa-change-tracker` after you pulled the product repo by hand, or when the project documents changed (on the Mac:
 `/playwright-runtest-evidences:qa-change-tracker`).
 
+- **Always asks first:** "Have you pulled the latest code into the local repo?" — Yes: continue, reads the repo and the
+  documents together; No: stops so you can pull, then type the command again. Same on every machine.
 - **Works without a repo:** reads the project documents (any file type: md / txt from the dev, Word, Excel, PowerPoint,
   PDF, HTML, CSV, JSON, images) and Backlog issues / documents / wiki (asks before reading). Doc folders: `--docs <folder>`
   (remembered), else folders named documents / docs / spec… next to the test folder. Each new / changed change-log row and

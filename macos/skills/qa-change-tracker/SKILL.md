@@ -1,6 +1,6 @@
 ---
 name: qa-change-tracker
-description: "Chạy sau khi bạn tự pull code hoặc tài liệu dự án được cập nhật: đọc commit mới của repo local (chỉ đọc) và/hoặc tài liệu (mọi loại file: md, Word, Excel, PowerPoint, PDF, ảnh…, kể cả issue/document/wiki Backlog), tìm testcase bị ảnh hưởng, cập nhật bảng theo dõi — lần đầu tạo artifact claude.ai (hoặc web local nếu không dùng chung account), các lần sau cập nhật đúng bảng đó. Không có repo vẫn chạy được. Gõ /qa-change-tracker [thư mục test]."
+description: "Chạy sau khi bạn tự pull code hoặc tài liệu dự án được cập nhật: hỏi bạn đã pull code mới nhất chưa (Yes chạy tiếp / No thoát để pull), rồi đọc commit mới của repo local (chỉ đọc) và/hoặc tài liệu (mọi loại file: md, Word, Excel, PowerPoint, PDF, ảnh…, kể cả issue/document/wiki Backlog), tìm testcase bị ảnh hưởng, cập nhật bảng theo dõi — lần đầu tạo artifact claude.ai (hoặc web local nếu không dùng chung account), các lần sau cập nhật đúng bảng đó. Không có repo vẫn chạy được. Gõ /qa-change-tracker [thư mục test]."
 argument-hint: "[thư mục test, vd: test] [--phase N] [--docs thư mục tài liệu]"
 disable-model-invocation: true
 ---
@@ -62,7 +62,16 @@ change, then types this command. Reply in the user's language.
    messages; every "deployed — OK · <sha> [time]" is a deployed commit. A sha missing from the local repo
    (`git -C <repo> cat-file -e <sha>^{commit}`) → tell the user DEV has code they have not pulled (do not pull).
    Pass the found ones as `--deployed sha@ddmmyy-hh:mm:ss,…` (time from the message, as ddmmyy-hh:mm:ss).
-3. **Update.** `node <RUNTEST>/scripts/tracker-update.js --test <root> [--source <repo>] [--docs <folders>] [--deployed …] [--phase N]`
+3. **Pull check (every run that has a local repo — shared claude.ai account or a machine that cloned the kit).**
+   Before anything is read, ask the user one question with two options: "Bạn đã pull code mới nhất về repo local
+   chưa?" — **Yes, pulled — continue** / **No — stop so I can pull**. Show the repo, branch and local HEAD (commit +
+   time + title) in the question (`tracker-update.js` without `--pulled` prints them as `repoInfo` and exits 3;
+   `behindKnown` > 0 = commits already known on GitHub not pulled yet — say so). **No** → stop the whole command, read
+   nothing, tell the user to pull by hand and type the command again. **Yes** → continue with `--pulled yes`. No repo
+   on the machine (documents only) → no question. Never pull / fetch yourself.
+   **Update.** `node <RUNTEST>/scripts/tracker-update.js --test <root> --pulled yes [--source <repo>] [--docs <folders>] [--deployed …] [--phase N]`
+   It reads the local repo (new commits) **and** the documents / saved Backlog / Slack / connector sources in the same
+   run, so code and spec changes come together.
    → JSON: `newChanges`, `needsImpact`, `docs` (folders, first scan, files to read by eye), `warnings`, `check`, `artifact`.
 4. **Impact (each id in needsImpact) — no change and no case may be missed.** Follow "Change tracker" step 3 of the
    runtest SKILL.md. Code records: read the diff, check shared code and who uses it. Document records (`source: docs`):

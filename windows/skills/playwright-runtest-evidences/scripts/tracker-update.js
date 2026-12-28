@@ -4,7 +4,7 @@
  * One command after the user pulled the product repo by hand: read the new commits (LOCAL repo, read only — never
  * push / commit / pull / fetch there), rebuild the tracker page, re-check it, and (with --serve) show the local web.
  *
- *   node tracker-update.js --test <test root> [--source <repo>] [--docs <folder|file>,...] [--phase N] [--deployed sha@time,...] [--serve] [--project RMIF] [--slack <channel id>]
+ *   node tracker-update.js --test <test root> --pulled yes [--source <repo>] [--docs <folder|file>,...] [--phase N] [--deployed sha@time,...] [--serve] [--project RMIF] [--slack <channel id>]
  *   node tracker-update.js --test <test root> --set-artifact <slug> [<url>]     (remember the claude.ai artifact)
  *
  * Settings are kept in <test root>/_change_tracker_site/tracker.config.json (source repo, project, artifact slug), so
@@ -44,6 +44,30 @@ const hasRepo = !!cfg.source && fs.existsSync(path.join(cfg.source, '.git'));
 if (!cfg.docs || !cfg.docs.length) { const g = require('../lib/tracker-docs').guessDocFolders(testRoot); if (g.length) { cfg.docs = g; cfg.docsGuessed = true; } }
 if (!hasRepo && !(cfg.docs || []).length && !fs.existsSync(path.join(testRoot, '_tracker_sources'))) { console.error('First run: give --source <local repo folder> and / or --docs <document folder(s)> (remembered). No repo on this machine? --docs is enough.'); process.exit(1); }
 saveCfg();
+
+// Before reading the local repo: the user confirms the latest code is pulled (the tracker never pulls).
+// Claude asks the user (yes / no) and passes --pulled yes|no; run by hand in a terminal, the question is asked here.
+if (hasRepo && !o['no-repo-read']) {
+  const g = (args) => { try { return T.git(cfg.source, args).trim(); } catch (_) { return ''; } };
+  const repoInfo = {
+    repo: cfg.source, branch: g(['rev-parse', '--abbrev-ref', 'HEAD']), head: g(['rev-parse', '--short', 'HEAD']),
+    headTime: g(['log', '-1', '--format=%cd', '--date=format:%d%m%y-%H:%M:%S']), headSubject: g(['log', '-1', '--format=%s']).slice(0, 120),
+    // from the remote refs already on the machine (no fetch): known commits on GitHub not pulled yet
+    behindKnown: Number(g(['rev-list', '--count', 'HEAD..@{u}']) || 0),
+  };
+  let answer = String(o.pulled || '').toLowerCase();
+  if (!answer && process.stdin.isTTY) {
+    process.stdout.write(`\nRepo local: ${repoInfo.repo}\n  nhánh ${repoInfo.branch} · commit ${repoInfo.head} (${repoInfo.headTime}) ${repoInfo.headSubject}\n${repoInfo.behindKnown ? `  ⚠ máy đã biết ${repoInfo.behindKnown} commit trên GitHub chưa pull\n` : ''}Bạn đã pull code mới nhất về repo local chưa? (y = rồi, chạy tiếp / n = chưa, thoát để pull): `);
+    const buf = Buffer.alloc(16); let n = 0; try { n = fs.readSync(0, buf, 0, 16, null); } catch (_) { n = 0; }
+    answer = /^\s*(y|yes|có|co|rồi|roi)\b/i.test(buf.toString('utf8', 0, n)) ? 'yes' : 'no';
+  }
+  if (answer !== 'yes') {
+    const out = answer === 'no'
+      ? { stopped: true, reason: 'The user has not pulled yet — nothing was read. Pull the product repo by hand, then run the update again.', repoInfo }
+      : { needsPullConfirm: true, question: 'Bạn đã pull code mới nhất về repo local chưa?', repoInfo, next: 'Ask the user yes / no, then run again with --pulled yes (continue) or stop (no).' };
+    console.log(JSON.stringify(out, null, 1)); process.exit(answer === 'no' ? 0 : 3);
+  }
+}
 
 const phases = T.phasesOf(testRoot);
 const phase = Number(o.phase) || [...phases].reverse().find((n) => !T.load(testRoot, n).final) || phases[phases.length - 1];

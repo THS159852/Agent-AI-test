@@ -562,6 +562,9 @@ testcase của công ty, cột Result ghi giá trị của template (OK / NG / Q
 
 ## 8b. Theo dõi thay đổi code / tài liệu của dev → testcase bị ảnh hưởng (theo phase)
 
+- **Hỏi pull trước khi đọc repo:** máy có repo local thì lệnh luôn hỏi "Bạn đã pull code mới nhất về repo local chưa?"
+  — chọn **Yes** để chạy tiếp (đọc repo + tài liệu + Backlog / Slack cùng lúc), **No** để thoát ra pull rồi gõ lại lệnh.
+  Chạy tay bằng `node … tracker-update.js` trong terminal cũng hỏi y / n như vậy.
 - **Không có repo vẫn chạy được.** Nhiều dự án không cho clone repo về máy QA: khi đó tracker đọc **tài liệu của dự án**
   (mọi loại file: md / txt dev đưa, Word, Excel, PowerPoint, PDF, HTML, CSV, JSON, ảnh…) và **Backlog** (issue /
   document / wiki — AI hỏi bạn trước mỗi lần đọc, chỉ đọc). Có repo thì đọc cả code lẫn tài liệu. Thư mục tài liệu đưa

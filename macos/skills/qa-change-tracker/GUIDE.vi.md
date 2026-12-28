@@ -3,6 +3,8 @@
 Pull tay repo sản phẩm xong, hoặc khi tài liệu dự án được cập nhật, thì gõ `/qa-change-tracker` (trên Mac:
 `/playwright-runtest-evidences:qa-change-tracker`).
 
+- **Luôn hỏi trước:** "Bạn đã pull code mới nhất về repo local chưa?" — Yes: chạy tiếp, đọc repo + tài liệu cùng lúc;
+  No: thoát để bạn pull rồi gõ lại lệnh. Áp dụng cho mọi máy (dùng chung account claude.ai hay clone kit từ GitHub).
 - **Không có repo vẫn chạy được:** đọc tài liệu dự án (mọi loại file: md / txt dev đưa, Word, Excel, PowerPoint, PDF,
   HTML, CSV, JSON, ảnh…) và issue / document / wiki Backlog (hỏi bạn trước khi đọc). Thư mục tài liệu: `--docs <thư mục>`
   (nhớ cho lần sau), không đưa thì tự tìm thư mục documents / docs / spec… cạnh thư mục test. Mỗi dòng change log mới /
@@ -19,6 +21,6 @@ Pull tay repo sản phẩm xong, hoặc khi tài liệu dự án được cập 
 - Trước khi đưa bạn xem, trang được kiểm tra lại bằng trình duyệt thật; có lỗi thì sửa trước.
 - Mỗi thay đổi có case bị ảnh hưởng, bạn quyết: sửa testcase / sửa script / chạy lại. Bản cũ giữ trong
   `test/phaseN/update/update_phase_N/_old/`.
-- Không dùng Claude: `node <skill runtest>/scripts/tracker-update.js --test <thư mục test> --serve` (chỉ commit + gợi ý case).
+- Không dùng Claude: `node <skill runtest>/scripts/tracker-update.js --test <thư mục test> --serve` (hỏi y / n đã pull chưa; chỉ commit + gợi ý case).
 
 Chi tiết: `skills/playwright-runtest-evidences/guide.md`, mục 8b.
