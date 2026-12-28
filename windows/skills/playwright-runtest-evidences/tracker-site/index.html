@@ -11,35 +11,36 @@
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5a6070,#9aa1b2);--line:light-dark(#e3e5ea,#262b36);--soft:light-dark(#f4f6f9,#161a22);--blue:light-dark(#0b4f8a,#6fb0ee);--red:light-dark(#c1121f,#ff6b74);--ok:light-dark(#1f7a3f,#5fd38a);--warn:light-dark(#9a6200,#f0b44c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+html{font-size:clamp(15px,calc(11px + 0.3vw),21px);-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,"Times New Roman",serif;overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font:1rem/1.55 Literata,Georgia,"Times New Roman",serif;overflow-x:clip}
 h1,h2,h3{line-height:1.05;margin:0;font-weight:600}
-h1{font-size:clamp(32px,4.5vw,48px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px}
+h1{font-size:clamp(2rem,4.5vw,3.4rem)}h2{font-size:clamp(1.5rem,3vw,2.2rem)}h3{font-size:1.1875rem}
 a{color:var(--blue)}
-button,select,input{font:inherit;font-size:16px;color:inherit}
+button,select,input{font:inherit;font-size:max(1rem,16px);color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .band{padding-block:clamp(24px,3.5vw,48px);padding-inline:max(5vw,16px)}
-.wrap{max-width:1760px;margin:0 auto}
+.wrap{max-width:150rem;margin:0 auto}
 .top{background:#0b4f8a;color:#fff}
 .top .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
 .top p{margin:6px 0 0;opacity:.85}
 .back{background:transparent;border:1.5px solid #fff;color:#fff;border-radius:6px;padding:10px 16px;min-height:44px}
-.muted{color:var(--mute);font-size:14px}
-.phases{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:18px}
+.muted{color:var(--mute);font-size:0.875rem}
+.phases{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17.5rem),1fr));gap:18px}
 .phase{display:block;text-align:start;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:22px;min-height:44px}
 .phase:hover{border-color:var(--blue)}
-.phase h3{font-size:26px;margin-bottom:14px}
-.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:14px}
-.fig b{display:block;font-size:30px;line-height:1.1}
-.fig span{font-size:14px;color:var(--mute)}
+.phase h3{font-size:1.625rem;margin-bottom:14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.9rem,1fr));gap:14px}
+.fig b{display:block;font-size:1.875rem;line-height:1.1}
+.fig span{font-size:0.875rem;color:var(--mute)}
 .fig.hot b{color:var(--red)}
-.badge{display:inline-block;font-size:13px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;margin:2px 4px 2px 0}
+.badge{display:inline-block;font-size:0.8125rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;margin:2px 4px 2px 0}
 .badge.final{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5;padding-inline:max(5vw,16px)}
 .tabs a{flex:none;padding:12px 14px;text-decoration:none;color:var(--ink);border-bottom:3px solid transparent;min-height:44px}
 .tabs a[aria-current=page]{border-color:var(--red);font-weight:600}
-.layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:28px}
+.layout{display:grid;grid-template-columns:clamp(13rem,16vw,19rem) minmax(0,1fr);gap:clamp(16px,2vw,36px)}
 @media(max-width:800px){.layout{grid-template-columns:minmax(0,1fr)}}
 .side a{display:block;padding:10px 12px;border-radius:6px;text-decoration:none;color:var(--ink)}
 .side a[aria-current=page]{background:var(--soft);color:var(--blue);font-weight:600}
@@ -51,37 +52,43 @@ button{cursor:pointer}
 .tools input,.tools select{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:var(--bg);min-height:44px}
 .tools input{flex:1 1 220px}
 .scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:0.9375rem}
 th,td{text-align:start;vertical-align:top;padding:10px 10px;border-bottom:1px solid var(--line)}
-th{font-size:14px;color:var(--mute);font-weight:600}
+th{font-size:0.875rem;color:var(--mute);font-weight:600}
 td.id{white-space:nowrap;font-weight:600}
-.st{display:inline-block;padding:2px 9px;border-radius:5px;font-size:13px;white-space:nowrap;background:var(--soft)}
+.st{display:inline-block;padding:2px 9px;border-radius:5px;font-size:0.8125rem;white-space:nowrap;background:var(--soft)}
 .st.hot{background:var(--red);color:#fff}.st.ok{color:var(--ok)}.st.ng{color:var(--red);font-weight:600}.st.wait{color:var(--warn)}
-.file{display:inline-block;border:0;background:none;padding:2px 0;color:var(--blue);text-decoration:underline dotted;text-align:start;overflow-wrap:anywhere;font-size:14px}
-.area{font-size:12px;color:var(--mute);margin-inline-end:6px}
-.case{display:inline-block;font-size:13px;margin:2px 6px 2px 0;white-space:nowrap}
+.file{display:inline-block;border:0;background:none;padding:2px 0;color:var(--blue);text-decoration:underline dotted;text-align:start;overflow-wrap:anywhere;font-size:0.875rem}
+.area{font-size:0.75rem;color:var(--mute);margin-inline-end:6px}
+.case{display:inline-block;font-size:0.8125rem;margin:2px 6px 2px 0;white-space:nowrap}
 .case.draft{border:1px dashed var(--mute);padding:0 5px;border-radius:4px}
-.sheet{font-size:13px;color:var(--mute);margin-top:4px}
-.bars div{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr) 48px;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.sheet{font-size:0.8125rem;color:var(--mute);margin-top:4px}
+.bars div{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr) 3rem;gap:10px;align-items:center;margin:6px 0;font-size:0.875rem}
 .bars i{display:block;height:14px;background:var(--blue);border-radius:3px}
 .bars i.hot{background:var(--red)}
-#pop{position:fixed;z-index:50;max-width:min(680px,94vw);max-height:60vh;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:0;display:none}
-#pop header{padding:8px 12px;font-size:13px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--soft)}
-#pop pre{margin:0;padding:10px 12px;font:12.5px/1.45 ui-monospace,Consolas,monospace}
+#pop{position:fixed;z-index:50;max-width:min(44rem,94vw);max-height:60vh;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:0;display:none}
+#pop header{padding:8px 12px;font-size:0.8125rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--soft)}
+#pop pre{margin:0;padding:10px 12px;font:0.78rem/1.45 ui-monospace,Consolas,monospace}
 #pop .add{color:var(--ok)}#pop .del{color:var(--red)}#pop .hunk{color:var(--blue)}
-.scope{display:inline-block;font-weight:600;font-size:13px;padding:2px 9px;border-radius:5px;border:1.5px solid var(--line);white-space:nowrap}.scope.s-fe{border-color:var(--blue);color:var(--blue)}.scope.s-be{border-color:var(--red);color:var(--red)}.scope.s-aws{border-color:var(--warn);color:var(--warn)}.note.warn{color:var(--warn)}.scope.sh{border-style:dashed;font-weight:400}
-td.t{white-space:nowrap}td.info{min-width:330px}@media(min-width:1500px){td.info{min-width:520px}}td.lr{white-space:nowrap}td.stc{min-width:150px}td.stc .st{white-space:normal}td.title{min-width:300px}details summary{cursor:pointer;margin-top:6px;font-size:14px}
+.scope{display:inline-block;font-weight:600;font-size:0.8125rem;padding:2px 9px;border-radius:5px;border:1.5px solid var(--line);white-space:nowrap}.scope.s-fe{border-color:var(--blue);color:var(--blue)}.scope.s-be{border-color:var(--red);color:var(--red)}.scope.s-aws{border-color:var(--warn);color:var(--warn)}.note.warn{color:var(--warn)}.scope.sh{border-style:dashed;font-weight:400}
+td.t{white-space:nowrap}td.info{min-width:18rem}@media(min-width:1500px){td.info{min-width:26rem}}@media(min-width:1800px){td.info{min-width:32.5rem}}td.lr{white-space:nowrap}td.stc{min-width:9.375rem}td.stc .st{white-space:normal}td.title{min-width:18.75rem}details summary{cursor:pointer;margin-top:6px;font-size:0.875rem}
 @media(max-width:600px){td.info,td.title{min-width:0}}
 .badge.ty{border-color:var(--blue);color:var(--blue)}.badge.bk{background:var(--soft);font-weight:600}
 .cap{position:relative;overflow-y:auto;overscroll-behavior:contain}
 .cap.capped{border-bottom:1px dashed var(--line);padding-inline-end:6px}
 .tall{max-height:72vh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:8px}
 .tall thead th{position:sticky;top:0;background:var(--bg);z-index:1;box-shadow:0 1px 0 var(--line)}
-.more{font-size:13px;color:var(--mute);margin-top:4px}
-.src{display:inline-block;font-size:12px;padding:0 6px;border:1px solid var(--line);border-radius:6px;color:var(--mute)}
+.more{font-size:0.8125rem;color:var(--mute);margin-top:4px}
+.src{display:inline-block;font-size:0.75rem;padding:0 6px;border:1px solid var(--line);border-radius:6px;color:var(--mute)}
 .empty{padding:28px;text-align:center;color:var(--mute);background:var(--soft);border-radius:8px}
-.note{font-size:14px;color:var(--mute);margin-top:6px}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+.note{font-size:0.875rem;color:var(--mute);margin-top:6px}
+@media(max-width:600px){table{font-size:0.8125rem}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+/* change table: cards (label on the left) up to 1200 px, so nothing is squeezed or cut on tablets / small laptops */
+@media(max-width:1200px){table[data-changes] thead{display:none}table[data-changes] tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}table[data-changes] td{display:flow-root;border:0;padding:4px 0;padding-inline-start:11em;min-width:0!important;white-space:normal}table[data-changes] td::before{content:attr(data-l);float:inline-start;width:10.5em;margin-inline-start:-11em;color:var(--mute);font-size:.875rem}table[data-changes] td:empty{display:none}}
+@media(max-width:600px){table[data-changes] td{padding-inline-start:8em}table[data-changes] td::before{width:7.5em;margin-inline-start:-8em}}
+@media(min-width:1201px){td.imp{min-width:10rem}}
+/* short screens (phone landscape, small laptops at 150 %): smaller header so the content keeps most of the height */
+@media(max-height:560px){.band{padding-block:14px}.top h1{font-size:1.7rem}.top p{margin-top:2px;font-size:.875rem}.tabs a{padding:8px 12px;min-height:40px}.tall{max-height:80vh}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -92,9 +99,12 @@ td.t{white-space:nowrap}td.info{min-width:330px}@media(min-width:1500px){td.info
 <script>
 {
 const app = document.getElementById('app');
+const REM = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 const pop = document.getElementById('pop');
 let D = null;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// readable time: ddmmyy-hh:mm:ss (data) → dd/mm/yyyy hh:mm:ss (screen); run folder ddmm_hhmm → dd/mm hh:mm
+const when = (t) => { const x = String(t || ''); let m = /^(\d\d)(\d\d)(\d\d)(?:-(\d\d:\d\d(?::\d\d)?))?$/.exec(x); if (m) return `${m[1]}/${m[2]}/20${m[3]}${m[4] ? ` ${m[4]}` : ''}`; m = /^(\d\d)(\d\d)_(\d\d)(\d\d)\b(.*)$/.exec(x); if (m) return `${m[1]}/${m[2]} ${m[3]}:${m[4]}${m[5]}`; return x || '—'; };
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const HOT = new Set(['Affected - retest needed', 'NG']);
 const stClass = (s) => (s === 'Affected - retest needed' ? 'hot' : s === 'NG' ? 'ng' : /^(OK|Retest OK|Retested)$/.test(s) ? 'ok' : /Updating|Waiting|New|Ready|Running|Draft/.test(s) ? 'wait' : '');
@@ -122,8 +132,8 @@ function home() {
       <div class="fig ${p.counts.affected ? 'hot' : ''}"><b>${p.counts.affected}</b><span>cần chạy lại</span></div>
       <div class="fig ${p.counts.openChanges ? 'hot' : ''}"><b>${p.counts.openChanges}</b><span>thay đổi đang mở</span></div>
     </div>
-    <p class="muted">Lần đọc code gần nhất: ${esc(p.lastScanAt || '—')}${p.head ? ` · commit ${esc(p.head)}` : ''}</p></button>`).join('');
-  app.innerHTML = `<header class="top band"><div class="wrap"><div><h1>Chọn phase</h1><p>Mỗi phase có module, thay đổi code, lịch sử và status riêng.</p></div><p class="muted" style="color:#fff">Cập nhật ${esc(D.generatedAt)}</p></div></header>
+    <p class="muted">Lần đọc gần nhất: <b>${esc(when(p.lastScanAt))}</b>${p.head ? `<br>Commit: <b>${esc(p.head)}</b>` : ''}</p></button>`).join('');
+  app.innerHTML = `<header class="top band"><div class="wrap"><div><h1>Chọn phase</h1><p>Mỗi phase có module, thay đổi code, lịch sử và status riêng.</p></div><p class="muted" style="color:#fff;text-align:end">Trang cập nhật lúc<br><b style="font-size:1.15rem">${esc(when(D.generatedAt))}</b></p></div></header>
   <main class="band"><div class="wrap">${D.phases.length ? `<div class="phases">${cards}</div>` : '<div class="empty">Chưa có phase nào.</div>'}</div></main>`;
   document.title = 'QA change tracker';
 }
@@ -138,7 +148,7 @@ function phasePage(p, view, mod) {
   else if (view === 'changes') body = changes(p, p.changes.filter((c) => !CLOSED.has(c.status)), 'Chưa có thay đổi nào đang mở.');
   else if (view === 'history') body = history(p);
   else body = statusView(p);
-  app.innerHTML = `<header class="top band"><div class="wrap"><div><h1>Phase ${p.phase} ${p.final ? '<span class="badge final">Final</span>' : ''}</h1><p>${esc(p.repo || '')}${p.head ? ` · commit ${esc(p.head)}` : ''} · đọc code lần cuối ${esc(p.lastScanAt || '—')}</p></div><button class="back" data-go="">← Chọn phase</button></div></header>
+  app.innerHTML = `<header class="top band"><div class="wrap"><div><h1>Phase ${p.phase} ${p.final ? '<span class="badge final">Final</span>' : ''}</h1><p>${esc(p.repo || '')}${p.head ? ` · commit <b>${esc(p.head)}</b>` : ''}<br>Lần đọc gần nhất: <b>${esc(when(p.lastScanAt))}</b></p></div><button class="back" data-go="">← Chọn phase</button></div></header>
   <nav class="tabs">${tabs.map(([k, t, h]) => `<a href="#${h}" ${k === cur ? 'aria-current="page"' : ''}>${esc(t)}</a>`).join('')}</nav>
   <main class="band"><div class="wrap">${body}</div></main>`;
   document.title = `Phase ${p.phase} · QA change tracker`;
@@ -178,7 +188,7 @@ function caseTable(list, withTools) {
   const statuses = [...new Set(list.map((c) => c.status))];
   return `${withTools ? `<div class="tools"><input type="search" placeholder="Tìm ID, tên, sheet…" aria-label="Tìm testcase" data-q><select aria-label="Lọc status" data-s><option value="">Mọi status</option>${statuses.map((s) => `<option value="${esc(s)}">${esc(vn(s))}</option>`).join('')}</select></div>` : ''}
   <div class="scroll tall"><table class="stack" data-cases><thead><tr><th>ID</th><th>Sheet</th><th>Testcase</th><th>Nhóm</th><th>Status</th><th>Lần chạy gần nhất</th><th>Do thay đổi</th></tr></thead><tbody>
-  ${list.map((c) => `<tr data-act="${esc(c.action)}" data-st="${esc(c.status)}" data-txt="${esc(`${c.id} ${c.sheet} ${c.title} ${c.file}`.toLowerCase())}"><td class="id">${esc(c.id)}</td><td>${esc(c.sheet)}<div class="sheet">${esc(c.file)}</div></td><td class="title">${esc(c.title)}</td><td>${esc(c.action)}</td><td>${stv(c.status)}</td><td class="muted lr">${esc(c.lastRun || '—')}</td><td>${(c.changes || []).map((x) => `<a href="#p${c.phase}-changes">${esc(x)}</a>`).join(' ')}</td></tr>`).join('')}
+  ${list.map((c) => `<tr data-act="${esc(c.action)}" data-st="${esc(c.status)}" data-txt="${esc(`${c.id} ${c.sheet} ${c.title} ${c.file}`.toLowerCase())}"><td class="id">${esc(c.id)}</td><td>${esc(c.sheet)}<div class="sheet">${esc(c.file)}</div></td><td class="title">${esc(c.title)}</td><td>${esc(c.action)}</td><td>${stv(c.status)}</td><td class="muted lr">${esc(c.lastRun ? when(c.lastRun) : '—')}</td><td>${(c.changes || []).map((x) => `<a href="#p${c.phase}-changes">${esc(x)}</a>`).join(' ')}</td></tr>`).join('')}
   </tbody></table></div>${list.length ? '' : '<div class="empty">Không có testcase.</div>'}`;
 }
 
@@ -196,11 +206,11 @@ function changes(p, list, emptyText) {
     const prodF = c.files.filter((f) => !f.test); const testF = c.files.filter((f) => f.test);
     const files = prodF.map(fileRow).join('') + (testF.length ? `<details><summary class="muted">+ ${testF.length} file test (unit / component test của dev)</summary>${testF.map(fileRow).join('')}</details>` : '') + (c.moreFiles ? `<div class="muted">… và ${c.moreFiles} file khác</div>` : '');
     const dec = c.decision ? `<div class="note">Testcase: ${esc(dvn(c.decision.testcase))} · Script: ${esc(dvn(c.decision.script))} · Chạy lại: ${esc(dvn(c.decision.rerun))}</div>` : '';
-    return `<tr data-sc="${esc((c.scope || []).join(' '))}"><td class="id">${esc(c.id)}<div class="muted">${c.source === 'docs' ? `<span class="src" title="Thay đổi từ tài liệu${c.needsAiRead ? ' — AI đọc file gốc' : ''}${c.wholeDoc ? ' — chưa có bản cũ để so, xem toàn bộ tài liệu' : ''}">tài liệu</span>` : esc(c.short)}</div></td><td class="t">${esc(c.dateOnly ? `${c.time.slice(0, 6)}` : c.time)}${c.dateOnly ? '<div class="note">tài liệu chỉ ghi ngày</div>' : ''}${c.deployedAt ? `<div class="note">DEV deploy ${esc(c.deployedAt)}</div>` : ''}</td>
+    return `<tr data-sc="${esc((c.scope || []).join(' '))}"><td class="id">${esc(c.id)}<div class="muted">${c.source === 'docs' ? `<span class="src" title="Thay đổi từ tài liệu${c.needsAiRead ? ' — AI đọc file gốc' : ''}${c.wholeDoc ? ' — chưa có bản cũ để so, xem toàn bộ tài liệu' : ''}">tài liệu</span>` : esc(c.short)}</div></td><td class="t">${esc(when(c.dateOnly ? c.time.slice(0, 6) : c.time))}${c.dateOnly ? '<div class="note">tài liệu chỉ ghi ngày</div>' : ''}${c.deployedAt ? `<div class="note">DEV deploy ${esc(when(c.deployedAt))}</div>` : ''}</td>
     <td>${(c.scope || []).map((x) => (c.sharedOnly || []).includes(x) ? `<span class="scope s-${esc(slug(x))} sh" title="Chỉ qua gói dùng chung, không sửa code ${esc(x)} trực tiếp">${esc(x)} · gói chung</span>` : `<span class="scope s-${esc(slug(x))}">${esc(x)}</span>`).join(' ')}${c.scopeNote ? (/^From the document text/.test(c.scopeNote) ? `<div class="note">${esc(scopeVn(c.scopeNote))}</div>` : `<div class="note warn">⚠ ${esc(scopeVn(c.scopeNote))}</div>`) : ''}</td>
     <td><div class="cap">${labelCell(c.labels || [])}</div><div class="note">${esc(c.author)}</div></td>
     <td class="info"><b>${esc(c.summary || c.subject)}</b>${c.summary ? `<div class="note">${esc(c.subject)}</div>` : ''}<div class="cap" style="margin-top:8px">${files}</div>${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}</td>
-    <td><div class="cap">${imp}${dr}</div>${pending}</td><td class="stc">${stv(c.status)}${dec}</td></tr>`;
+    <td class="imp"><div class="cap">${imp}${dr}</div>${pending}</td><td class="stc">${stv(c.status)}${dec}</td></tr>`;
   }).join('')}</tbody></table></div><p class="note">Rê chuột (hoặc chạm) vào tên file để xem đoạn code đã đổi.</p>`;
 }
 const scopeVn = (n) => n.replace(/^From the document text — (.*)$/, 'Theo nội dung tài liệu — $1').replace(/^Document change — scope not clear from the text, read it$/, 'Thay đổi tài liệu — chưa rõ phạm vi, cần đọc').replace(/^Dev did not label the scope — files show (.*)$/, 'Dev không ghi phạm vi — theo file là $1').replace(/^Label says (.*?); also changes a shared package \((.*)\) that (.*) uses$/, 'Label ghi $1; có sửa gói dùng chung ($2) mà $3 cũng dùng').replace(/^Label says (.*) but files also change (.*) code$/, 'Label ghi $1 nhưng file thực tế có sửa cả code $2');
@@ -217,7 +227,7 @@ function history(p) {
   const ev = p.history.slice().reverse();
   return `<h2>Lịch sử thay đổi</h2>
   <h3 style="margin-top:22px">Nhật ký</h3>
-  ${ev.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Thời gian</th><th>Loại</th><th>Nội dung</th></tr></thead><tbody>${ev.map((h) => `<tr><td class="id">${esc(h.at)}</td><td>${esc(h.type)}</td><td>${esc(h.text)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Chưa có.</div>'}
+  ${ev.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Thời gian</th><th>Loại</th><th>Nội dung</th></tr></thead><tbody>${ev.map((h) => `<tr><td class="id">${esc(when(h.at))}</td><td>${esc(h.type)}</td><td>${esc(h.text)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Chưa có.</div>'}
   <h3 style="margin-top:28px">Thay đổi đã đóng</h3>${changes(p, closed, 'Chưa có thay đổi nào đã đóng.')}`;
 }
 
@@ -231,10 +241,10 @@ function capCells() {
   for (const el of app.querySelectorAll('.cap')) {
     el.style.maxHeight = ''; el.classList.remove('capped');
     const nx = el.nextElementSibling; if (nx && nx.classList.contains('more')) nx.remove();
-    const items = [...el.querySelectorAll('.it')].filter((x) => x.offsetParent !== null);
-    if (items.length < 10) continue;
-    const tenth = items[9];
-    el.style.maxHeight = `${Math.min(tenth.offsetTop + tenth.offsetHeight + 6, 360)}px`;
+    const items = [...el.querySelectorAll('.it')].filter((x) => x.offsetParent !== null && !x.closest('details:not([open])'));
+    if (items.length < 10 && el.scrollHeight <= 370) continue;   // few items, but long wrapped lines (narrow screen) also scroll
+    const tenth = items[Math.min(9, items.length - 1)];
+    el.style.maxHeight = `${items.length >= 10 ? Math.min(tenth.offsetTop + tenth.offsetHeight + 6, 22.5 * REM()) : 22.5 * REM()}px`;
     el.classList.add('capped');
     el.insertAdjacentHTML('afterend', `<div class="more">${items.length} mục · cuộn trong ô để xem thêm</div>`);
   }
@@ -272,8 +282,8 @@ function showCode(btn) {
   const r = btn.getBoundingClientRect(); const cell = (btn.closest('td') || btn).getBoundingClientRect();
   const right = innerWidth - cell.right - 16; const left = cell.left - 16;
   let x; let y;
-  if (Math.max(right, left) >= 360) {
-    const room = Math.max(right, left); pop.style.width = `${Math.min(680, room)}px`;
+  if (Math.max(right, left) >= 22.5 * REM()) {
+    const room = Math.max(right, left); pop.style.width = `${Math.min(44 * REM(), room)}px`;
     const w = pop.offsetWidth; x = right >= left ? cell.right + 8 : cell.left - w - 8; y = r.top - 20;
   } else {
     pop.style.width = ''; const w = pop.offsetWidth; const h0 = pop.offsetHeight;

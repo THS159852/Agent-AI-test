@@ -7,7 +7,8 @@
  * Data: time format ddmmyy-hh:mm:ss, every change has scope + files, every impact names a real testcase (sheet + id)
  *       or a draft, open product changes have their impact checked, no unmasked secret in data.json.
  * Page: opens the site in headless Chromium — phase picker, every phase tab, scope filter, hover code popup,
- *       module tabs, back to phase picker, no script error, no sideways scroll at 400 px.
+ *       module tabs, back to phase picker, no script error, no sideways scroll at 400 px; layout pass at 360 … 3840 px
+ *       (18 real screens: phones, tablets 11"/12.9", laptops 13"/14"/15.6"/16"/17", 2K, 4K — no sideways scroll, content fills big screens, text size follows the screen, tables fit, nothing cut off).
  * Writes _change_tracker_site/_check/check_report.md (+ screenshots). Exit 0 = OK to show, 2 = fix first.
  */
 const fs = require('fs');
@@ -92,9 +93,9 @@ const bad = (m) => problems.push(m); const ok = (m) => notes.push(m);
         if (w === 1280) { await page.evaluate((hsh) => { location.hash = hsh; }, `#p${p.phase}-modules`); await page.waitForTimeout(150); await page.screenshot({ path: path.join(out, `phase${p.phase}_modules.png`) }); }
         // cells with 10+ items scroll inside themselves
         await page.evaluate((hsh) => { location.hash = hsh; }, `#p${p.phase}-changes`); await page.waitForTimeout(250);
-        const longCells = await page.evaluate(() => [...document.querySelectorAll('.cap')].map((el) => ({ n: [...el.querySelectorAll('.it')].filter((x) => x.offsetParent !== null).length, capped: el.scrollHeight > el.clientHeight + 2, tall: el.clientHeight > 380 })).filter((x) => x.n >= 11 || x.tall));
+        const longCells = await page.evaluate(() => [...document.querySelectorAll('.cap')].map((el) => ({ n: [...el.querySelectorAll('.it')].filter((x) => x.offsetParent !== null && !x.closest('details:not([open])')).length, capped: el.scrollHeight > el.clientHeight + 2, tall: el.clientHeight > 22.5 * parseFloat(getComputedStyle(document.documentElement).fontSize) + 20 })).filter((x) => x.n >= 11 || x.tall));
         const notCapped = longCells.filter((x) => !x.capped || x.tall).length;
-        if (notCapped) bad(`[${w}px] phase ${p.phase}: ${notCapped} cell(s) with more than 10 items do not scroll inside the cell (or are taller than 360 px)`);
+        if (notCapped) bad(`[${w}px] phase ${p.phase}: ${notCapped} cell(s) with more than 10 items do not scroll inside the cell (or are taller than ~22 lines)`);
         await page.evaluate((hsh) => { location.hash = hsh; }, `#p${p.phase}-modules`); await page.waitForTimeout(150);
         // module tab chips filter rows
         const chips = page.locator('[data-chips] .chip');
@@ -105,7 +106,48 @@ const bad = (m) => problems.push(m); const ok = (m) => notes.push(m);
       if (errs.length) bad(`[${w}px] script errors: ${[...new Set(errs)].slice(0, 5).join(' | ')}`);
       await page.close();
     }
-    ok('Page checked at 1910 px, 1280 px and 400 px');
+    ok('Page checked at 1910 px, 1280 px and 400 px (every click / hover / filter)');
+    // the page scales to the screen: layout pass on phones, tablets, laptops, desktops, 2K and 4K
+    // real screens as the browser sees them (CSS px after the OS scaling)
+    const SIZES = [
+      ['phone small', 360, 740], ['phone', 390, 844], ['phone large', 430, 932], ['phone landscape', 844, 390],
+      ['tablet portrait', 768, 1024], ['tablet 11" portrait', 834, 1194], ['tablet 11" landscape', 1194, 834], ['tablet 12.9" portrait', 1024, 1366], ['tablet landscape', 1024, 768],
+      ['laptop 13" Windows 150%', 1280, 720], ['laptop 13" MacBook Air', 1440, 900], ['laptop 14" Windows 125%', 1366, 768],
+      ['laptop 15.6" Windows 125%', 1536, 864], ['laptop 15.6" / 17" FHD 100%', 1920, 1080], ['laptop 16" MacBook Pro', 1728, 1117], ['laptop 16"/17" QHD 150%', 1707, 1067],
+      ['monitor 24" 2K', 2560, 1440], ['monitor 27" 4K', 3840, 2160],
+    ];
+    for (const [kind, w, h] of SIZES) {
+      const page = await browser.newPage({ viewport: { width: w, height: h } });
+      const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+      await page.goto(url, { waitUntil: 'load' }); await page.waitForTimeout(250);
+      for (const p of D.phases) {
+        for (const tab of ['', '-modules', '-changes', '-history', '-status']) {
+          await page.evaluate((hsh) => { location.hash = hsh; }, `#p${p.phase}${tab}`); await page.waitForTimeout(200);
+          const m = await page.evaluate(() => {
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const wrap = [...document.querySelectorAll('.wrap')].filter((x) => x.offsetParent !== null).reduce((a, x) => Math.max(a, x.getBoundingClientRect().width), 0);
+            // a table wider than its frame (needs sideways scroll inside the page) — the change table must fit from 1024 px
+            const wideTables = [...document.querySelectorAll('table')].filter((t) => t.offsetParent !== null && t.scrollWidth > t.parentElement.clientWidth + 2).map((t) => (t.hasAttribute('data-changes') ? 'changes' : t.hasAttribute('data-cases') ? 'cases' : 'table'));
+            // text that runs out of its box (clipped / overlapping)
+            const spill = [...document.querySelectorAll('.tabs a, .chip, .badge, .scope, .st, .back, .phase h3, h1, h2')].filter((x) => x.offsetParent !== null && x.scrollWidth > x.clientWidth + 2 && getComputedStyle(x).overflowX !== 'auto').length;
+            const tabsH = (document.querySelector('.tabs') || { offsetHeight: 0 }).offsetHeight; const short = Math.round(tabsH / innerHeight * 100) > 25 ? Math.round(tabsH / innerHeight * 100) : 0;
+            return { short, rem, wrap, side: document.scrollingElement.scrollWidth - innerWidth, wideTables, spill };
+          });
+          const where = `[${kind} ${w}×${h}] phase ${p.phase} ${tab.slice(1) || 'overview'}`;
+          if (m.side > 1) bad(`${where}: page scrolls sideways (${m.side}px)`);
+          if (w >= 1280 && m.wrap < w * 0.8) bad(`${where}: content uses only ${Math.round(m.wrap)}px of ${w}px — empty sides`);
+          if (m.rem < 15 || (w >= 2560 && m.rem < 18)) bad(`${where}: text too small for this screen (${m.rem}px)`);
+          if (w >= 1024 && m.wideTables.includes('changes')) bad(`${where}: the change table does not fit the screen`);
+          if (w <= 600 && m.wideTables.length) bad(`${where}: ${m.wideTables.join(', ')} table wider than the phone screen`);
+          if (m.short) bad(`${where}: fixed bars cover ${m.short}% of the screen height`);
+          if (m.spill) bad(`${where}: ${m.spill} label(s) / button(s) cut off`);
+        }
+        if ([360, 844, 834, 1280, 3840].includes(w)) { await page.evaluate((hsh) => { location.hash = hsh; }, `#p${p.phase}-changes`); await page.waitForTimeout(200); await page.screenshot({ path: path.join(out, `changes_${w}x${h}.png`) }); }
+      }
+      if (errs.length) bad(`[${kind} ${w}×${h}] script errors: ${[...new Set(errs)].slice(0, 5).join(' | ')}`);
+      await page.close();
+    }
+    ok(`Layout checked on ${SIZES.length} screens: ${SIZES.map(([k, w, h]) => `${k} ${w}×${h}`).join(', ')}`);
   } finally { await browser.close(); srv.sv.close(); }
   finish();
 })().catch((e) => { bad(`check crashed: ${e.stack || e.message}`); finish(); });
