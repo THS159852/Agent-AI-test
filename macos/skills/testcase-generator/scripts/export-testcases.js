@@ -4,6 +4,7 @@
  * Write generated test cases into the testcase template (default: ../templates/template_testcase.xlsx).
  *
  *   node scripts/export-testcases.js --cases <cases.json> --out <file.xlsx> [--template <xlsx>] [--sheet Happycase] [--no-excel]
+ *   --no-check: skip the text check (check-testcase-text.js) that runs on the output file after the export (warn only)
  *   Full file (only when the user asks): --cases happycase_N.xlsx,edgecase_N.xlsx,negativecase_N.xlsx --sheet "Full testcase"
  *     → reads the reviewed files (rows 21.., columns B..R, yellow highlight kept) in that order, adds no case.
  *
@@ -99,6 +100,14 @@ try {
 } finally { $xl.Quit(); [System.Runtime.InteropServices.Marshal]::ReleaseComObject($xl) | Out-Null }
 `;
 
+// ExcelJS shares the style objects loaded from a file between cells: assigning cell.fill / font / alignment / border
+// directly can change other cells too. Always assign a cloned style.
+function setStyle(cell, patch) {
+  const st = JSON.parse(JSON.stringify(cell.style || {}));
+  Object.assign(st, patch);
+  cell.style = st;
+}
+
 function loadExcelJS() {
   // ExcelJS: from the playwright-runtest-evidences skill (sibling folder or ~/.claude/skills), else a normal install
   const tries = [path.join(__dirname, '..', '..', 'playwright-runtest-evidences', 'lib', 'deps'), path.join(os.homedir(), '.claude', 'skills', 'playwright-runtest-evidences', 'lib', 'deps')];
@@ -139,7 +148,7 @@ async function viaExcelJS(tpl, out, d) {
     const row = 21 + i;
     ws.getCell(`A${row}`).value = { formula: 'ROW()-20' };
     for (const [k, col] of Object.entries(COLS)) ws.getCell(`${col}${row}`).value = c[k] == null ? null : String(c[k]);
-    if (c.highlight) for (const col of 'BCDEFGHIJKLMNOPQR') ws.getCell(`${col}${row}`).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+    if (c.highlight) for (const col of 'BCDEFGHIJKLMNOPQR') setStyle(ws.getCell(`${col}${row}`), { fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } } });
   });
   if (d.accounts) {
     const ta = wb.worksheets.find((s) => /^Test accounts/.test(s.name));
@@ -177,4 +186,9 @@ async function viaExcelJS(tpl, out, d) {
     fs.rmSync(tmp, { recursive: true, force: true });
   } else msg = await viaExcelJS(tpl, out, d);
   console.log(`✅ ${out}\n   ${msg}`);
+  if (!o['no-check']) {
+    // text check of the written file (bare codes, non-English text, yellow fill vs Note): warn only, never blocks the export
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'check-testcase-text.js'), out], { stdio: 'inherit' });
+    if (r.status) console.log('⚠️  Text check found issues (see above): fix them in the cases and export again.');
+  }
 })().catch((e) => { console.error(`❌ ${e.message}`); process.exit(1); });

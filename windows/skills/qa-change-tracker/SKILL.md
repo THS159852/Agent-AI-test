@@ -83,6 +83,14 @@ change, then types this command. Reply in the user's language.
    summary that says what changed (before → after); `tracker-apply.js`; then `tracker-site.js` and
    `tracker-check.js` — fix and repeat until "OK to show" (the check fails while a document record is unchecked).
    Look at `_check/*.png` once.
+   **Customer Q&A workbook** (file name with Q&A / QA list / 質問 / 問合せ / question, xlsx / ods / csv / md): read at
+   every sync, even when the change log has nothing new. One record per new question, new / changed answer or status
+   change (`qa: true`, `qaOpen`) — map each answer to the testcases / drafts it changes like any document statement.
+   The scan output `docs.qa` lists every Q&A file with its still-open questions (also shown on the page). Unanswered
+   questions stay "waiting for Q&A"; do not ask the PM about them when the user decided to wait for the customer.
+   Large syncs (many changed files / change-log rows): extract the new rows to a small file first, then one sub-agent
+   per target QC document group (never two agents on one file); each edit tagged `[Updated <date time>] + <change ID>`,
+   old text struck with `~~ ~~`, not deleted; finish with "impact on the draft testcases" (case IDs + needed change).
 5. **Show.**
    - **claude.ai artifact tools available** (publish_files): config has `artifact.slug` → `get_artifact(slug)` for the
      live version and its read mode → `publish_files` with slug, base_version (+ shared_live when the read mode is
@@ -98,4 +106,12 @@ change, then types this command. Reply in the user's language.
    every change with affected testcases ask: regenerate / fix the testcase? fix the test script? rerun? — the user
    approves each by hand. Before changing a testcase or script: `tracker-snapshot.js` (old version kept in
    `update_phase_N/_old/`, never deleted). Record decisions with `tracker-apply.js`, rebuild, check, republish.
-7. **Phase final** only when the user says so: `tracker-scan.js --test <root> --phase N --final`.
+   **User decisions given in chat** ("max length follows field X", "build phase follows the phase split", "ignore the
+   UAT date mismatch") are stored with `tracker-apply.js` → `"decisions": [{ "text": "…", "refs": ["UPD-012"] }]` (kept in
+   tracker.json, shown on the page "Quyết định của user") and written into every affected open point as
+   `[User decision <date>]`. Ask only blocking questions, but explain every decision question in plain words with the
+   options and what each one changes.
+7. **Before the final testcase / final run**: one checklist to the user of everything still open — Q&A questions not
+   answered (`docs.qa`), yellow / pending testcases, changes waiting for dev fix — and ask how to handle each (wait,
+   ask dev, ask PM, keep Blocked).
+8. **Phase final** only when the user says so: `tracker-scan.js --test <root> --phase N --final`.

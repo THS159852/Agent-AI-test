@@ -19,6 +19,13 @@ skills yourself one by one (like `qa-agent-router`).
 - Never read `.env` or `**/secrets/**`, never print passwords, API keys or tokens.
 - Before deleting / moving / renaming files: list them and wait for the user's OK.
 - Nothing is sent outside (Slack, Drive, email, upload, git push) unless the user asks.
+- **Project overrides first:** if `.claude/qa-kit.overrides.md` exists, read it before any skill (Backlog MCP server
+  name, context skill to load first, files to read only) — it wins over the kit defaults.
+- Ask only **blocking** questions, but explain every decision question in plain words: the options and what each one
+  changes. During long work give one line on what is being done; a mid-turn request from the user is handled while
+  sub-agents run, then the main task continues.
+- Spec wins over the UI; NG is never replaced by BLOCKED; destructive test actions only on records the test created
+  (QA_GLOBAL_RULES "Field rules").
 
 ## 1. Understand the input
 
@@ -157,3 +164,6 @@ Order of a run (skill 5o + 6) — the user should only see real results:
    - open questions / risks / what still needs the user's decision
    - which skills and sub-agents (and models) were used
 3. Say plainly what failed or was skipped. Never present AI output as reviewed by a person.
+4. Before a **final** testcase file or a **final** run: one checklist of everything still open — customer Q&A questions
+   not answered (change tracker `docs.qa`), yellow / pending testcases, changes waiting for a dev fix — and ask how to
+   handle each (wait for the customer, ask dev, ask PM, keep Blocked). Edits before "final" go to the `_draft` file.

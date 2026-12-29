@@ -5,7 +5,7 @@
  *   test/phaseN/                                  testcase files of the phase + their result_runtest_* / bug / final_report
  *   test/phaseN/update/update_phase_N/            the updated / draft testcase files and their runs (same tree as above)
  *   test/phaseN/update/update_phase_N/_old/       earlier testcase files and test scripts, never deleted (v<k>_<ddmmyy-hhmmss>)
- *   test/phaseN/update/update_phase_N/_tracker/   tracker.json (changes, impacts, decisions, history) + check report
+ *   test/phaseN/update/update_phase_N/_tracker/   tracker.json (changes, impacts, decisions, userDecisions, qa, history) + check report
  *   test/_change_tracker_site/                    index.html + data.json (all phases) — the claude.ai artifact / local web
  *
  * The repo is only read (git log / show); the user pulls. Code snippets are masked (secrets) before they are stored.

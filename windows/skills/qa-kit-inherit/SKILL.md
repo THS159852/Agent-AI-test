@@ -15,7 +15,8 @@ Copies everything from Agent-AI-test (the edition of this OS: `windows/` or `mac
 | agents (qa-agent-router, qa-orchestrator) | `.claude/agents/` |
 | rules (QA skills, Backlog read-only) | `.claude/rules/` |
 | QA_GLOBAL_RULES and other docs the skills refer to | `docs/` |
-| MCP servers (browser check, Backlog read-only) — only the missing ones | `.mcp.json` (git-ignored) |
+| MCP servers (browser check, Backlog read-only) — only the missing ones; `--no-mcp` = never touch it (remembered) | `.mcp.json` (git-ignored) |
+| Project overrides (Backlog server name, context skill, read-only files) — created once, never overwritten | `.claude/qa-kit.overrides.md` |
 | what was installed + from where (for `/qa-kit-update`) | `.claude/qa-kit.json` |
 
 ## MacBook — claude.ai plugins only (no git clone)

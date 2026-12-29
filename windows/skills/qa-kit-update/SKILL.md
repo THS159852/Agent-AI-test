@@ -1,7 +1,7 @@
 ---
 name: qa-kit-update
 description: "Cập nhật bộ QA đã kế thừa: kéo bản mới nhất của agent, skill, rule, docs, MCP từ Agent-AI-test vào project đang mở (hoặc mọi project với --all). Không ghi đè file bạn đã sửa, không tự xoá."
-argument-hint: "[thư mục project | --all] [--pull]"
+argument-hint: "[thư mục project | --all] [--pull] [--no-mcp | --mcp]"
 disable-model-invocation: true
 ---
 
@@ -27,6 +27,11 @@ restart Claude Code), then this command refreshes the rules and docs of the proj
      (`--force`);
    - **never deletes**: files the source no longer has are only listed; show the list and ask the user before running
      again with `--prune` (removes only the unchanged ones);
-   - adds MCP servers that are missing in `.mcp.json`, never touches existing entries (keys).
+   - adds MCP servers that are missing in `.mcp.json`, never touches existing entries (keys). **`--no-mcp`** = never
+     touch `.mcp.json` at all; the choice is remembered in `.claude/qa-kit.json` (`--mcp` turns it back on). When the
+     only pending change is MCP, the summary says "nothing to update except MCP; skipped";
+   - creates `.claude/qa-kit.overrides.md` once and **never overwrites it**: project settings (Backlog MCP server
+     name, context skill to load first, files to read only). Router, orchestrator and backlog-qa read it. Put project
+     changes there instead of editing kit files (edited kit files are kept, but stop receiving kit fixes).
 4. Report in the user's language (new / updated / kept / no longer in the source) and tell the user to open a **new**
    Claude Code session so the new versions load. Not inherited yet → the script runs inherit instead.

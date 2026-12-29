@@ -5,6 +5,8 @@ Cập nhật bộ QA đã kế thừa: kéo bản mới nhất của agent, skil
 - Trong Claude Code: gõ `/qa-kit-update` (có thể kèm thư mục project hoặc `--all`).
 - Trong terminal: `node "<thư mục skill>/scripts/run.mjs" "<project>"` (`--dry-run` để xem trước).
 - Chạy được trên Windows và macOS (Node.js >= 18). Không tự xoá file; file bạn đã sửa được giữ nguyên.
+- `--no-mcp`: không bao giờ đụng vào `.mcp.json` của project; lựa chọn được nhớ trong `.claude/qa-kit.json` (`--mcp` để bật lại). Nếu chỉ còn MCP cần cập nhật, kết quả ghi "nothing to update except MCP; skipped".
+- `.claude/qa-kit.overrides.md`: file thiết lập riêng của dự án (tên Backlog MCP server, skill ngữ cảnh cần load trước, file chỉ được đọc…). Kit tạo một lần và không bao giờ ghi đè; router, orchestrator, backlog-qa đọc file này. Sửa ở đây thay vì sửa file của kit.
 
 - **MacBook (chỉ dùng plugin claude.ai, không clone Git):** script tự nhận ra không có repo và chuyển sang chế độ
   plugin. Skill, agent, MCP đã có sẵn từ plugin cho mọi project (không chép); chỉ chép rules (`.claude/rules/`) và

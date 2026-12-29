@@ -63,6 +63,16 @@ Always consider:
 - Accessibility (if applicable)
 - Performance (only when requirement mentions it)
 
+### Field rules (from real projects)
+
+- Test artifacts are English; on-screen texts are copied verbatim from the source (EN / JA).
+- Never write only a code in a testcase step / expected result; codes go to the Note column.
+- Source of truth: newest wins (ticket / lead comment → latest change entry → screen & message definitions →
+  PRD → summaries). Conflict or undefined value → Blocked – open question with both source IDs.
+- NG is never replaced by BLOCKED. BLOCKED = not executed (environment, data, open question).
+- Spec changed on a built screen → Dev fix → request confirmed → QC test.
+- Destructive actions on test environments only on records created by the test (prefix + run token).
+
 ## Skill contract
 
 Each skill:

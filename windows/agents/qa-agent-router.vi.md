@@ -15,6 +15,7 @@ User nhập yêu cầu → QA Agent Router → Skill phù hợp → Kết quả
 
 ## Agent làm gì
 
+0. Nếu dự án có `.claude/qa-kit.overrides.md` thì đọc trước (tên Backlog MCP server, skill ngữ cảnh cần load trước, file chỉ được đọc) — thiết lập trong đó ưu tiên hơn mặc định của kit
 1. Đọc yêu cầu user (text, @file, ticket, PDF, Excel, ...)
 2. Phân loại intent (testcase? explain? estimate? ...)
 3. **Load skill** tương ứng từ `skills/<tên>/SKILL.md`

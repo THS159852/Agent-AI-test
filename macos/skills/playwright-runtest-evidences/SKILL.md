@@ -594,6 +594,35 @@ video. Nothing else is masked (test data is dummy). `ev.fill` on a password fiel
 Testing on Android / iOS phones and tablets, portrait and landscape, is the **playwright-mobile-evidences** skill
 (same library: `createRun({ devices: ['mobile', 'tablet'], orientations: ['portrait', 'landscape'] })`).
 
+### 5q. Field rules from real projects (mandatory)
+
+Lessons from day-to-day use on a customer project. They come before convenience:
+
+| Rule | How |
+|---|---|
+| **NG is never replaced by BLOCKED.** BLOCKED = the case could not be executed (environment down, seed data / account missing, open question) | The runner keeps the NG of an earlier attempt. After the run, read every BLOCKED reason: one caused by the case's own earlier attempt (record already created …) is corrected to NG |
+| **A product defect found while preparing a step is NG**, not BLOCKED (company list empty, [Delete] button missing, error on save) | `ev.productFail(description, actual)` → NG + bug report. `ev.block(reason)` only for environment / data / account / open question |
+| **Language first**: when a case tests a language, its first action is a visible click on the language switch + a check | `ev.switchLanguage(fn, { verify })` right after `ev.goto` (5l) — localStorage alone is invisible in the video |
+| **Self-contained data**: a case that changes / deletes data creates its own record; shared read-only records have one named producer case | `tc.code('DEL22')` → `<prefix>-<yyyyMMddHHmm>-DEL22` (run token, reruns never collide); `tc.runCodePattern('01')` matches records of earlier runs too (checks like "every listed code is D1") |
+| **Data safety**: scripts change / delete only records created by the test | `ev.guardTarget(code, 'delete')` before every change → BLOCKED "DATA SAFETY: refused …" otherwise. `createRun({ dataSafety: { prefix: 'QC-AUTO', protected: [...] } })` (default prefix "VL Test") |
+| **Spec wins over the UI**: when the UI differs from the spec (column header, label), the expected result stays as the spec → NG, Note "UI differs from spec (observed <date>)". Never adapt expected results to the UI | — |
+| **Spec changed on a screen already built** → "Dev fix → request confirmed → QC test": until dev reports the fix the case is NT / Block ("waiting for dev fix per <change>"), never NG. A function never built is a normal NG | `run.skip(id, 'Waiting for dev fix per …', { as: 'BLOCKED' })` or `run.block` |
+| **Function of a later phase**: its button is shown in its normal colour and clicking it does nothing | `ev.clickInert(locator, '[Cancel Application]')` (dialog that opens anyway is cancelled, never confirmed) |
+| **Concurrency "first operation wins"**: two tabs of the same browser | `const b = await tc.openPage(listUrl)` (new tab, same login) + `ev.onPage(b)`: tab A deletes first, tab B on its stale row gets the conflict message |
+| **Results in the testcase file itself** (company template) | `createRun({ writeBack: { pic: 'Name', dateFormat: 'mm/dd/yyyy' } })` or `node scripts/fill-results.js --file <xlsx> --auto --pic <name>`: first run → Result / Date / PIC; later runs → Re-test result / Re-test date / PIC only (NG→OK / NG→NG); the first result is never changed; latest run by time wins; Ticket No left for the user; copy in `_old/testcase/` first; a run is never written twice. Close the file in Excel first |
+| **Static step check before every run** (after every testcase or script edit) | `node scripts/check-script-steps.js <testcase> <script.js>` — step numbers of the script vs the testcase, cases missing, cases blocked / skipped. Helpers that number steps themselves: `// @steps 3-7` in the case block |
+| **Bug folder from a script error** (false NG) | marked `"invalid": true` in `bug.json` automatically after a script-fix redo (or `scripts/bug-cleanup.js --mark <folder>`). `scripts/bug-cleanup.js --testcase <file>` lists them; delete only after the user says yes (`--delete --yes`) |
+| **Video starts on a page, not white** | automatic: a small "Opening <app>…" page is shown before the first navigation when video is on (`createRun({ appName })`, `loadingPage: false` turns it off) |
+| **Speed** | `--speed 1.25` / `createRun({ speed: 1.25 })` divides cosmetic waits and highlight time; video plays at 1×. Meaningful waits are never shortened: `ev.wait(120000, { real: true, why: 'Last Updated must change' })` |
+| **Open questions**: a case that depends on an open question (yellow row in the testcase) is run only when the user decides; before the final run list every yellow / waiting case and ask how to handle each (ask dev, ask PM, keep Blocked) | — |
+
+Tool notes: Playwright MCP `browser_evaluate` with `filename` saves a **JavaScript literal**, not JSON — return
+`JSON.stringify(...)` from the function (or parse with `vm.runInNewContext('(' + text + ')')`), and the file must be inside
+the MCP allowed roots (project folder / `.playwright-mcp`), not the session scratchpad. Excel edits with exceljs: styles
+loaded from a file are shared — change a style only through a clone (`setStyle(cell, patch)` / `setFill(cell, argb)` of
+`require('<SKILL_DIR>/lib')`) and compare fills with a backup afterwards. Windows: `rmdir` fails "Device or resource busy"
+when the shell's cwd is inside the folder; non-ASCII regex inside `node -e` in Git Bash breaks — write the script to a file.
+
 ### 6. Run, then review the results
 
 ```bash
@@ -615,6 +644,7 @@ Change with `createRun({ viewHold: { tab: 1500, select: 1200, page: 1500 } })`; 
 **Automatic retries (no action needed)** — a slow page must not become NG:
 | Why the case did not pass | What the runner does |
 | --- | --- |
+| Case creates / changes / deletes data (detected from the testcase text: "click [Save] / [Delete] / 登録 …", or `run.case(id, fn, { changesData: true })`) | **no automatic second run** — a retry would find the record of attempt 1 and hide the real NG. `{ changesData: false }` or `{ retries: {…} }` on the case overrides |
 | Timeout / element not found / state not reached in time | runs the case again, **up to 5 attempts**, each at normal pace with longer waits (x1.5, x2 …). Passes later → OK + note "Passed on attempt N - slowness, not a bug" |
 | The page answered with a different value | runs once more to confirm (2 attempts) |
 | Code error in the script (TypeError, undefined function / variable, bad selector) | not retried; listed as **SCRIPT FIX NEEDED** — never a bug |
@@ -802,7 +832,10 @@ modified since then (whole document to review); `needsAiRead` = no text could be
    the old version is used again if the spec goes back). New testcase files and their runs go in
    `test/phaseN/update/update_phase_N/` (same tree as the phase: testcase files, result_runtest_*, bug, final_report).
    Record decisions / statuses with tracker-apply.js (change status: Waiting for approval → Testcase updated → Script
-   updated → Retested; case status overrides), rebuild + check + republish.
+   updated → Retested; case status overrides; `"decisions": [{ text, refs }]` = user decisions given in chat, kept and
+   shown on the page), rebuild + check + republish. The customer Q&A workbook (Q&A / QA list / 質問 in the file name) is
+   read at every sync: new questions, new answers and status changes become records; `docs.qa` of the scan lists the
+   questions still open — report them before the final testcase.
 8. **Phase final:** only when the user says dev no longer changes that phase → `tracker-scan.js … --final`; later commits
    go to the next phase.
 
@@ -877,16 +910,16 @@ Testcases not run (CNT / Q&A / Retest / BLOCKED from the status) and pre-blocked
 `createRun(opts)` — `testcaseFile` (required), `baseURL`, `environment`, `analysisFile` | `analysis` (markdown),
 `browser: { name: 'chromium'|'firefox'|'webkit', headless, slowMo, launchOptions }`, `contextOptions` (viewport, storageState, httpCredentials, locale…),
 `video` (default true), `videoMode` (`'auto'` default: Playwright video if ffmpeg exists, else Chrome screencast | `'native'` | `'screencast'`),
-`languages` (`['ja', 'en', 'vi']` — every testcase runs per language, 5l), `languageSwitch` (`'locale'` | `{ query }` | `{ path }` | `{ cookie }` | `{ localStorage }` | `'ui'`), `retries` (default `{ timeout: 5, fail: 2 }`), `redo` (with `resume`: cases whose script was fixed), `scriptCheck` (trial run, 5o), `only` (`['TC_ID']` — run these cases only), `caseScripts` (default true, 5p), `scriptPrelude` (shared code for saved scripts), `scriptCheckTimeout` (default 8000 ms),
+`languages` (`['ja', 'en', 'vi']` — every testcase runs per language, 5l), `languageSwitch` (`'locale'` | `{ query }` | `{ path }` | `{ cookie }` | `{ localStorage }` | `'ui'`), `retries` (default `{ timeout: 5, fail: 2 }`; cases that change data: no retry), `writeBack` (`{ pic, dateFormat, file }` — results into the testcase file, 5q), `dataSafety` (`{ prefix, protected }`, 5q), `appName` / `loadingPage` (page shown before the first navigation, default on with video), `redo` (with `resume`: cases whose script was fixed), `scriptCheck` (trial run, 5o), `only` (`['TC_ID']` — run these cases only), `caseScripts` (default true, 5p), `scriptPrelude` (shared code for saved scripts), `scriptCheckTimeout` (default 8000 ms),
 `caption` (default true), `speed` (default 1.5 = pauses ÷ 1.5; 1 = old pace, 1.25 = a little slower), `highlightMs` (default 700 ÷ speed, at least 350 ms),
 `testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `testDataPosition` (`'prefix'` default — "VL Test …" \| `'suffix'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000), `keyPrompt` (default true — key form when a DB / AWS key expires mid-run; `false` = BLOCKED), `keyPromptTimeoutMs` (default 900000),
 `bugReports` (default true), `testReport` (default true), `resultFormat` (`'auto'` = template columns when the file is the company template, `'columns'` = always extra columns), `maskSecrets` (default true), `rerun` (`'failed'` \| result folder), `resume` (`true` \| result folder), `compare` / `visualDiff` (default true), `visualDiffThreshold` (default 0.002), `testcaseSuggestions` / `evidenceExcel` (default true), `mailUrl` (Mailpit / MailHog), `devices` / `orientations` (mobile / tablet — see playwright-mobile-evidences),
 `db` (default DB connection name for `ev.sql`), `aws: { profile, region }` (defaults for `ev.aws`), `overlayMs` (how long API/DB/AWS evidence stays on screen in the video, default 1500; 0 = no overlay).
 To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'msedge'`, or `executablePath`).
 
-`run.case(id, async (tc) => …, { video, contextOptions, highlightMs, bug: { function, summary }, devices, orientations })` · `run.skip(id, reason)` · `run.block(id, reason)` · `run.finish()`
+`run.case(id, async (tc) => …, { video, contextOptions, highlightMs, bug: { function, summary }, devices, orientations, changesData, retries })` · `run.skip(id, reason)` · `run.block(id, reason)` · `run.finish()`
 
-`tc.page`, `tc.context`, `tc.dir`, `tc.device`, `tc.lang`, `tc.t({ ja, en, vi })`, `ev.switchLanguage(fn, { verify })` · `tc.step(no | { no, action, expected }, async (ev) => …)` · `tc.note(text)` · `tc.bug({ function, summary, platform })`
+`tc.page`, `tc.context`, `tc.dir`, `tc.device`, `tc.lang`, `tc.runToken`, `tc.code(suffix)`, `tc.runCodePattern(suffix)`, `tc.t({ ja, en, vi })`, `ev.switchLanguage(fn, { verify })` · `tc.step(no | { no, action, expected }, async (ev) => …)` · `tc.note(text)` · `tc.bug({ function, summary, platform })`
 
 `ev` (inside a step):
 
@@ -925,6 +958,10 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 | `checkEmail({ to, subject, contains, notContains, url, timeout })` | email received in the test mailbox (Mailpit / MailHog) + contents; rendered email as evidence |
 | `checkI18n(scope, { lang: 'ja'\|'en'\|'vi', allow, ignore })` | raw keys, unfilled placeholders, untranslated text, broken characters, cut-off text |
 | `inferred(text)` | record an action not spelled out in the testcase (shown as "Inferred" in reports) |
+| `productFail(desc, actual)` | product defect found while preparing a step → NG + bug report (not BLOCKED) |
+| `guardTarget(code, action)` | data safety: BLOCKED unless the record code starts with the test prefix and is not protected |
+| `clickInert(locator, label, { waitMs })` | button of a later-phase function: shown, enabled, click does nothing (no dialog / screen / message, URL unchanged) |
+| `wait(ms, { real, why })` | pause; cosmetic ÷ speed, `real: true` never shortened |
 | `screenshot(label, { highlight, shape: 'rect'|'circle', color, fullPage })` | screenshot with highlighted targets |
 | `highlight(locator, opts)` / `unhighlight(h)` | keep a highlight on screen (e.g. during video) |
 | `expectVisible(loc, desc)` / `expectHidden(loc, desc)` | visibility checks (+ screenshot) |

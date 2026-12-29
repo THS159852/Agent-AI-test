@@ -46,6 +46,17 @@ Fail the pack when:
 - Only one happy case exists per API while the spec has more success branches
 - The matrix was skipped
 
+## Field checks (from real projects)
+
+- Bare code (MSG / API / CHG / question ID) in Preconditions / Steps / Data / Expected → Major (an API value the case checks is allowed).
+- Non-English text, or a UI text not identical to the source (EN / JA) → Major.
+- Data-changing / deleting case on a shared record → Major (order dependency).
+- "Record exists" precondition without the producer case and how to create it → Minor.
+- Expected result that cannot be verified by a check → Major.
+- Yellow fill without a `Yellow (pending)` Note line, or the reverse → Minor.
+- Expected based on a closed / superseded change ID → Major; header / label judged by the UI instead of the spec → Major (the spec wins).
+- Run first: `node ../testcase-generator/scripts/check-testcase-text.js <testcases.xlsx | cases.json | .md>` and turn every hit into a finding.
+
 ## Severity cheat sheet
 
 - **Critical** — wrong vs AC, security hole, wrong screen, uncovered P0 happy-path / mapping row

@@ -167,6 +167,25 @@ Positive · Negative · Boundary · Validation · Exception · Permission/Role �
 
 **Every field of every test case must be written in English** — Title, Preconditions, Test Data, Steps, **Expected Result**, Test Type, and any notes. Never write Expected Result (or any other column) in Vietnamese, even if the source requirement is in Vietnamese. Translate requirement content into English when authoring cases.
 
+- No Vietnamese (or other team language) anywhere — also not in Note or the "Open questions" sheet.
+- **On-screen texts are never translated or paraphrased:** messages, labels and other UI texts are copied **exactly**
+  from the message / field definitions of the source (EN or JA). A JA case uses the JA text:
+  `「管理コードは100文字以内で入力してください。」`. (A VI text only when the product itself has a VI UI and the
+  text is copied from its source.)
+
+#### Full words, never a bare code (mandatory)
+
+A reader without the spec must be able to run the case. In **Preconditions / Steps / Test Data / Expected Result**:
+
+- Write the exact message shown, in quotes, in the language of the case:
+  `the error message "Cannot delete: data has been entered." is shown` — not `Delete shows MSG-105-E02`.
+- Write button / field labels as on screen: `click [Delete]`, `"Item Classification"`.
+- Write data states in plain words: `the supplier has already saved a draft (data entered, not yet submitted)` —
+  not `status = DRAFT_SUPPLIER`.
+- Codes (message IDs, API IDs, change IDs, question IDs) go **only in the Note column** as references.
+- An API value the case must check is **data**, keep it: `error.details[].rule is "MSG-109-E11"`.
+- No "per CHG-xxx", "see OQ-10", "as defined" in Expected — write the observable result itself.
+
 #### Title rules (mandatory)
 
 - **Language:** English only
@@ -217,6 +236,59 @@ Use project convention if user specifies one.
 
 Use `[Button Name]`, `{fieldName}` for UI. For API, include method, endpoint, headers, body.
 
+#### Self-contained cases and producer cases
+
+- A case that **changes or deletes** data creates its own record with a unique code (`<PREFIX>-{RUN}-DEL22`), so it
+  runs alone and in any order. It never uses a shared record (a delete would break later cases).
+- Read-only cases may share records. Each shared record has **one named producer case**, written in the
+  precondition: `D1 = created by SCR109-HP-003`.
+- `{RUN}` = run token `yyyyMMddHHmm`, so reruns never collide; every record the test creates has the **test prefix**
+  (+ `{RUN}`) and existing data is never touched.
+- Count side effects per run (e.g. every create sends a notification e-mail) and state them in the plan / report.
+
+#### Preconditions = concrete setup + execution order
+
+"Shared record D1 exists" is not enough for a manual tester. Precondition block:
+
+```text
++ Shared record D1 exists (created by <producer case>): D1 = <field> "<value>", <field> "<value>", …
++ Execution order: 24/72 in the main suite (<script>), right after <previous case>
++ Setup before this case (skip a record that already exists for this {RUN}):
+   1. Create D1: run <producer case> first, or do it by hand:
+      a) Switch the header language to "EN", open <screen>, click [Create Material]
+      b) Enter <field> "<value>", … (fields not listed stay empty), click [Save]
+      c) Enter "<code>" in "<search field>", click [Search] → exactly 1 row of D1 is shown
+```
+
+Case without shared data: `+ Setup before this case: none — this case prepares its own data and can run alone`.
+Note column: `+ Run order: n/N (execution order of the main suite; differs from the file order)`.
+
+#### Pending cases: yellow row + "Open questions" sheet
+
+- Fill the **whole row** yellow (`highlight: true`) only when the case **depends on an open question** (may change
+  after the answer). Not a bug marker; no stray fills on single cells.
+- Note line: `+ Yellow (pending) [<ref>]: <question> | Status: <…> | Read: <file – section> | List: sheet "Open questions"`.
+- Sheet **"Open questions"**: Ref ID / Question / Conflicting sources / Status / Where to read / Yellow testcases /
+  No. of cases.
+- When a question closes: update the cases, remove the yellow fill and the Note line, mark the row `Closed` (or
+  `Partly closed` + what is still open).
+
+#### Special patterns (generate when the source has them)
+
+| Situation | Case to write |
+|---|---|
+| Button of a function built in a **later phase** (phase taken from the project's phase split document, never guessed) | One check per button: `[Cancel Application] is shown in its normal colour (not greyed out); clicking it does nothing: no dialog or screen opens, no message is shown, the URL and the row do not change (this function is built in Phase 4)` |
+| **Spec change on a screen already built** | Expected follows the new spec; run only after **Dev fix → request confirmed → QC test**. Until then NT / Block, Note `+ Block: waiting for dev fix per <change>` — **never NG**. (A function never built at all is a normal NG) |
+| Concurrency rule **"first operation wins"** (edge) | Two tabs of the same browser: 1. create an own record; 2. open the list in tab A and tab B, search it in both; 3. tab A: delete + confirm → "Deleted."; 4. tab B (stale row): delete + confirm → the conflict message (exact text), no success message; 5. reload tab B → the record is not listed |
+| **Over-length input** (UI may cut at `maxlength` while the spec says "show the error message") | Judge it both ways without junk data: `5. Read the length of the field value. If it is shorter than the pasted text (input was cut at the maximum), record NG ("input was cut at the maximum length; the error message was not shown") and STOP – do NOT click [Save] (the cut value is valid and would create a record)` |
+
+#### Draft vs final file
+
+- While the spec still moves, edits go to `<name>_draft.xlsx`; the original stays as delivered.
+- Every edited case gets a Note line `+ Change ddmmyy: <what and why>`.
+- The real run and the final file happen **only when the user says "final"**. Before producing it, list every case
+  still yellow / waiting for an answer and ask the user how to handle each (ask dev, ask PM, keep Blocked).
+
 #### API test case extension
 
 When testing APIs, add after the table or in Steps:
@@ -260,6 +332,18 @@ Every deliverable must pass:
 - [ ] No test case for an out-of-scope item
 - [ ] Multi-language product: every language listed; functional cases marked `Languages:`; language cases
       (translation, formats, layout, switch, persistence, default / fallback) present; per-language expected texts
+- [ ] No bare code (MSG / API / CHG / question IDs) in Preconditions / Steps / Test Data / Expected — full text;
+      codes only in Note (an API value the case checks is data and stays)
+- [ ] On-screen texts identical to the source text (EN / JA), never translated or paraphrased
+- [ ] Every case that changes / deletes data creates its own `<PREFIX>-{RUN}-…` record; every shared record names
+      its producer case; preconditions say who creates what and how, plus the execution order
+- [ ] Yellow rows ↔ `+ Yellow (pending)` Note lines match one to one; "Open questions" sheet lists them
+
+**Run the text check before export** (and on every edited file):
+`node scripts/check-testcase-text.js <cases.json | testcases.xlsx | testcases.md> [--sheet <name>]` — finds bare
+codes, Vietnamese text, "per CHG- / see OQ- / as defined" in Expected, yellow fill without the pending Note line (and
+the reverse). Exit 1 = Major found: every hit is rewritten or the code moved to Note, then run it again.
+`export-testcases.js` also runs it on the written file (warn only; `--no-check` skips it).
 
 ### Step 5b: Cross-check 2 — test cases reviewed by other models
 
@@ -322,6 +406,13 @@ Each accepted / rejected finding with its source quote. Models used and whether 
 | Same techniques for every ticket | Choose per matrix row from the ticket's context |
 | Exporting straight after one model wrote the cases | Cross-check scope (2b) and cases (5b) with other models first |
 | Accepting a reviewer's finding without a source quote | Verify in the source; unclear → Questions |
+| "Delete shows MSG-105-E02", "per CHG-12", "see OQ-10" | The exact message / label / state in words; code in Note |
+| Translated or paraphrased UI text | Copy the EN / JA text of the source verbatim |
+| Delete case that uses a record of another case | Own record `<PREFIX>-{RUN}-…`; shared records only for read-only cases, with a named producer |
+| "Record D1 exists" as precondition | Who creates it, how to create it by hand, execution order |
+| Yellow fill as a bug marker / stray cell fills | Whole row yellow only for an open question + `Yellow (pending)` Note line |
+| NG for a built screen whose spec just changed | NT / Block until Dev fix → request confirmed → QC test |
+| Editing the delivered file while the spec moves / running before "final" | `<name>_draft.xlsx` + `Change ddmmyy` notes; real run only after "final" |
 
 ## Examples
 
@@ -338,5 +429,7 @@ See [examples.md](examples.md) for full login, form validation, and API samples.
 
 - [GUIDE.md](GUIDE.md) · [GUIDE.vi.md](GUIDE.vi.md) · [examples.md](examples.md)
 - FE / BE rules: [references/fe-rules.md](references/fe-rules.md) · [references/be-rules.md](references/be-rules.md)
-- Excel template: [templates/template_testcase.xlsx](templates/template_testcase.xlsx) · [references/template-format.md](references/template-format.md) · `scripts/export-testcases.js`
+- Excel template: [templates/template_testcase.xlsx](templates/template_testcase.xlsx) · [references/template-format.md](references/template-format.md) · `scripts/export-testcases.js` · text check `scripts/check-testcase-text.js`
+- Editing an xlsx with ExcelJS: styles loaded from a file are shared objects — never assign `cell.fill` / `font` /
+  `alignment` / `border` directly; assign a cloned style (`const st = JSON.parse(JSON.stringify(cell.style || {})); st.fill = …; cell.style = st;`), then compare fills with the backup
 - Prompt with placeholders: [references/prompt-template.vi.md](references/prompt-template.vi.md) · company AI policy: [references/ai-policy.md](references/ai-policy.md)

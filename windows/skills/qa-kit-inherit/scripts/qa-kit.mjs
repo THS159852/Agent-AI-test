@@ -7,6 +7,9 @@
 //   node qa-kit.mjs status  [project]          what is installed, from where, what changed
 // Options: --source <edition folder>  --pull (git pull the source first)  --dry-run  --force (overwrite files you
 //          changed in the project)  --prune (remove files the source no longer has — only unchanged ones)
+//          --no-mcp (never touch .mcp.json; remembered in .claude/qa-kit.json, --mcp turns it back on)
+// Project overrides: .claude/qa-kit.overrides.md (created once, never overwritten by the kit) — Backlog MCP server name,
+// context skill to load first, files to read … The router and backlog-qa read it; edit it instead of the kit files.
 //
 // Source = the Agent-AI-test edition for this OS (windows/ on Windows, macos/ on macOS) when the repo is on this machine.
 // claude.ai plugin mode (the MacBook: no git clone, everything comes from the claude.ai account): skills, agents and MCP
@@ -26,6 +29,25 @@ const CONFIG = path.join(HOME_DIR, 'config.json');
 const PROJECTS = path.join(HOME_DIR, 'projects.json');
 const MANIFEST = path.join('.claude', 'qa-kit.json');
 const SKIP = new Set(['node_modules', '.git', 'browser-check-reports', '.auth-sessions', 'package-lock.json', '.DS_Store']);
+const OVERRIDES = path.join('.claude', 'qa-kit.overrides.md');
+const OVERRIDES_TEMPLATE = `# QA kit — project overrides
+
+This file belongs to the project. qa-kit-update never overwrites it. The QA router, the orchestrator and backlog-qa
+read it before they start. Write project-specific settings here instead of editing kit files (edited kit files are kept
+on update, but they stop receiving kit fixes).
+
+## Backlog MCP server name
+<!-- e.g. backlog-myproject (default: backlog-readonly) -->
+
+## Load first (before any QA skill)
+<!-- e.g. the project context skill: project-context -->
+
+## Read only
+<!-- e.g. read only SKILL.md of a skill, not GUIDE*.md -->
+
+## Other rules for this project
+<!-- free text -->
+`;
 const NOT_COPIED_SKILLS = new Set(['qa-kit-inherit', 'qa-kit-update']);   // the kit commands stay at user level
 
 const args = process.argv.slice(2);
@@ -159,6 +181,8 @@ function mergeMcp(src, target, dry) {
 
 function apply(src, target, { mode, dry, force, prune }) {
   const man = readJson(path.join(target, MANIFEST), { files: {} });
+  // --no-mcp: never touch .mcp.json (the choice is remembered; --mcp turns it back on)
+  const noMcp = flag('--mcp') ? false : (flag('--no-mcp') || !!man.noMcp);
   const old = man.files || {};
   const items = plan(src);
   const res = { added: [], updated: [], same: [], keptLocal: [], removedUpstream: [], pruned: [] };
@@ -179,9 +203,13 @@ function apply(src, target, { mode, dry, force, prune }) {
     const unchanged = sha(fs.readFileSync(p)) === h;
     if (prune && unchanged) { res.pruned.push(f); if (!dry) fs.unlinkSync(p); } else { res.removedUpstream.push(f + (unchanged ? '' : ' (changed here)')); files[f] = h; }
   }
-  res.mcp = mergeMcp(src, target, dry);
+  res.noMcp = noMcp;
+  res.mcp = noMcp ? [] : mergeMcp(src, target, dry);
+  res.mcpSkipped = noMcp ? mergeMcp(src, target, true) : [];
+  res.overridesCreated = false;
+  if (!fs.existsSync(path.join(target, OVERRIDES))) { res.overridesCreated = true; if (!dry) { fs.mkdirSync(path.join(target, '.claude'), { recursive: true }); fs.writeFileSync(path.join(target, OVERRIDES), OVERRIDES_TEMPLATE); } }
   if (!dry) {
-    writeJson(path.join(target, MANIFEST), { mode: PLUGIN_MODE ? 'plugin' : 'repo', source: src, edition: PLUGIN_MODE ? `${PLUGIN_MODE.name} (claude.ai plugin)` : path.basename(src), sourceVersion: PLUGIN_MODE ? `${PLUGIN_MODE.version} · ${new Date(PLUGIN_MODE.mtime).toISOString().slice(0, 16)}` : gitVersion(src), installedAt: man.installedAt || new Date().toISOString(), updatedAt: new Date().toISOString(), files });
+    writeJson(path.join(target, MANIFEST), { noMcp, mode: PLUGIN_MODE ? 'plugin' : 'repo', source: src, edition: PLUGIN_MODE ? `${PLUGIN_MODE.name} (claude.ai plugin)` : path.basename(src), sourceVersion: PLUGIN_MODE ? `${PLUGIN_MODE.version} · ${new Date(PLUGIN_MODE.mtime).toISOString().slice(0, 16)}` : gitVersion(src), installedAt: man.installedAt || new Date().toISOString(), updatedAt: new Date().toISOString(), files });
     if (!PLUGIN_MODE) writeJson(CONFIG, { ...readJson(CONFIG, {}), source: src });
     const pj = readJson(PROJECTS, { projects: [] });
     pj.projects = [...new Set([path.resolve(target), ...(pj.projects || [])])].filter((x) => fs.existsSync(x));
@@ -204,6 +232,9 @@ function report(target, src, r, dry) {
   }
   console.log(`   files: +${r.added.length} new · ${r.updated.length} updated · ${r.same.length} unchanged${r.keptLocal.length ? ` · ${r.keptLocal.length} kept (you changed them here)` : ''}`);
   if (r.mcp.length) console.log(`   .mcp.json: added ${r.mcp.join(', ')} (fill keys later; .mcp.json is git-ignored)`);
+  if (r.noMcp) console.log(`   .mcp.json: not touched (--no-mcp remembered for this project; --mcp turns it back on)${r.mcpSkipped.length ? ` — skipped new server(s): ${r.mcpSkipped.join(', ')}` : ''}`);
+  if (!r.added.length && !r.updated.length && !r.pruned.length && (r.mcpSkipped || []).length) console.log('   nothing to update except MCP; skipped');
+  if (r.overridesCreated) console.log(`   📝 ${OVERRIDES.replace(/\\/g, '/')} created — project settings (Backlog server name, context skill …); the kit never overwrites it`);
   for (const f of r.keptLocal.slice(0, 15)) console.log(`   ✋ kept your version: ${f}   (--force to overwrite)`);
   if (r.removedUpstream.length) { console.log(`   🗑  no longer in the source (not deleted; --prune removes unchanged ones):`); for (const f of r.removedUpstream.slice(0, 30)) console.log(`      ${f}`); }
   for (const f of r.pruned) console.log(`   🗑  removed: ${f}`);
@@ -212,7 +243,7 @@ function report(target, src, r, dry) {
 
 function main() {
   if (!['inherit', 'update', 'status'].includes(cmd)) {
-    console.log('Usage: qa-kit.mjs inherit|update|status [project] [--all] [--source <dir>] [--from-plugins] [--pull] [--dry-run] [--force] [--prune]');
+    console.log('Usage: qa-kit.mjs inherit|update|status [project] [--all] [--source <dir>] [--from-plugins] [--pull] [--dry-run] [--force] [--prune] [--no-mcp | --mcp]');
     process.exit(cmd ? 1 : 0);
   }
   const dry = flag('--dry-run');

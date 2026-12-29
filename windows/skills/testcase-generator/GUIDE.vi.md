@@ -106,6 +106,17 @@ Testcase không chỉ do 1 model sinh ra rồi export ngay:
 - Prompt mẫu có đủ placeholder: `references/prompt-template.vi.md`. Quy chuẩn AI công ty: `references/ai-policy.md`.
 - Khi run test bằng playwright-runtest-evidences trên file theo template này, kết quả ghi vào cột Result (OK / NG / QA / Block / NT / 対象外), retest ghi Re-test result (NG→OK / NG→NG).
 
+## Quy tắc thực tế (từ dự án thật)
+
+- Viết đầy đủ bằng chữ, không chỉ ghi mã: message để trong ngoặc kép đúng như trên màn hình, label đúng như trên màn hình, trạng thái data mô tả bằng lời; mã message / API / change / câu hỏi chỉ để ở cột Note (giá trị API mà case kiểm tra là data, được giữ lại).
+- Toàn bộ tiếng Anh; text hiển thị chép nguyên văn từ tài liệu gốc (EN / JA), không dịch, không diễn đạt lại.
+- Case tự chứa: case sửa / xoá data tự tạo record riêng `<PREFIX>-{RUN}-…` (`{RUN}` = `yyyyMMddHHmm`); record dùng chung (chỉ đọc) có đúng 1 case tạo ra (producer case) được ghi tên.
+- Precondition là các bước chuẩn bị cụ thể (ai tạo record nào, cách tạo tay) + dòng thứ tự chạy; Note `+ Run order: n/N`.
+- Dòng vàng = case phụ thuộc câu hỏi mở, kèm dòng Note `+ Yellow (pending) [<ref>]: …` và sheet "Open questions"; bỏ màu khi câu hỏi đã đóng.
+- Draft và final: sửa vào `<tên>_draft.xlsx` kèm Note `+ Change ddmmyy: …`; chỉ chạy thật / tạo file final khi bạn nói "final" (trước đó liệt kê các case còn mở và hỏi bạn cách xử lý từng case).
+- Nút của chức năng phase sau: "hiển thị màu bình thường, bấm không có gì xảy ra"; spec đổi trên màn hình đã build: Dev fix → xác nhận request → QC test (trước đó NT / Block, không bao giờ NG); case biên 2 tab "thao tác trước thắng"; input quá độ dài đánh giá được cả hai hướng mà không tạo data rác.
+- Trước khi export: `node scripts/check-testcase-text.js <cases.json | .xlsx | .md>` (mã trơn, tiếng Việt, "per CHG- / see OQ- / as defined", dòng vàng ↔ Note); lệnh export cũng tự chạy kiểm tra này (chỉ cảnh báo).
+
 ## Export
 
 - Paste bảng vào Excel / Google Sheets
@@ -128,5 +139,6 @@ requirement-analyzer (AC lộn xộn) → testcase-generator → testcase-review
 | `references/fe-rules.md` · `references/be-rules.md` | Quy tắc ticket FE / BE |
 | `references/template-format.md` · `templates/template_testcase.xlsx` | Template Excel và cách điền |
 | `scripts/export-testcases.js` | Xuất testcase vào template / gộp file full |
+| `scripts/check-testcase-text.js` | Kiểm tra text trước khi export (mã trơn, không phải tiếng Anh, dòng vàng ↔ Note) |
 | `references/prompt-template.vi.md` | Prompt mẫu có placeholder |
 | `references/ai-policy.md` | Quy chuẩn AI công ty áp dụng cho việc viết testcase |

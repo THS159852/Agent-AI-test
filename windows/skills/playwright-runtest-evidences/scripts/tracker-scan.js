@@ -82,13 +82,15 @@ const testRoot = path.resolve(o.test); const phase = Number(o.phase);
     const sinceDate = firstRun ? new Date(firstRun) : null;
     const r = D.scanDocs({ folders: docFolders, snapDir, seen: t.docSeen || {}, since: sinceDate, mask: T.mask, stamp: T.stamp });
     t.docSeen = r.seen; t.docFolders = docFolders;
-    docInfo = { folders: docFolders, firstScan: r.first, since: firstRun || null, records: r.records.length, needsAiRead: r.unread };
+    docInfo = { folders: docFolders, firstScan: r.first, since: firstRun || null, records: r.records.length, needsAiRead: r.unread, qa: r.qa || [] };
+    // customer Q&A workbooks: re-read at every sync; still-open questions are kept for the page and the final checklist
+    t.qa = (r.qa || []).map((x) => ({ ...x, at: now }));
     for (const rec of r.records) {
       const key = `doc:${require('crypto').createHash('sha1').update(`${rec.docKey}|${rec.files[0].snippet}`).digest('hex').slice(0, 12)}`;
       if (known.has(key)) continue; known.add(key);
       const ch = {
         id: T.nextChangeId(t), sha: key, short: 'docs', time: rec.time, author: '', dateOnly: !!rec.dateOnly, subject: rec.subject, branch: '',
-        source: 'docs', docKey: rec.docKey, docPath: rec.path || '', needsAiRead: !!rec.needsAiRead, wholeDoc: !!rec.wholeDoc, docScope: rec.docScope || [],
+        source: 'docs', qa: !!rec.qa, qaOpen: !!rec.qaOpen, docKey: rec.docKey, docPath: rec.path || '', needsAiRead: !!rec.needsAiRead, wholeDoc: !!rec.wholeDoc, docScope: rec.docScope || [],
         labels: rec.labels, body: (rec.body || '').slice(0, 6000), areas: ['Docs'], files: rec.files, moreFiles: 0,
         summary: '', status: T.CHANGE_STATUS.NEW, impacts: [], drafts: [], decision: { testcase: 'pending', script: 'pending', rerun: 'pending' }, deployedAt: '', scannedAt: now,
       };

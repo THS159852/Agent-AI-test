@@ -34,6 +34,13 @@ const backend = {
   collections: require('./backend/collections'),
 };
 
+// testcase text that creates / changes / deletes data (EN + JA) → no automatic retry
+const CHANGE_RE = /\b(click|press|tap|select)\b[^.\n]{0,25}?[[「"'(]?\s*(save|create|register|submit|delete|remove|update|add|approve|reject|apply|send|import|upload|confirm|publish|cancel application)\b|\b(create|register|delete|update|edit|import|upload|approve|submit)s?\s+(a|an|the|own|new)\b|[[「](登録|作成|追加|保存|削除|更新|申請|承認|送信|取込|確定)/i;
+function changesDataCase(c) {
+  const text = [c.title, c.preconditions, ...(c.steps || []).map((s) => `${s.action || ''} ${s.data || ''}`)].join('\n');
+  return CHANGE_RE.test(text);
+}
+
 const STATUS = { PASS: 'PASS', FAIL: 'FAIL', BLOCKED: 'BLOCKED', SKIPPED: 'SKIPPED', NOT_RUN: 'NOT RUN', IN_PROGRESS: 'IN PROGRESS', QA: 'QA', RETEST: 'RETEST' };
 
 class BlockedError extends Error { constructor(m) { super(m); this.name = 'BlockedError'; } }
@@ -604,7 +611,16 @@ class Run {
       fs.mkdirSync(aside, { recursive: true });
       (this._redoAside = this._redoAside || {})[c.id] = aside;
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (!['script', 'attempts'].includes(e.name)) moveInto(path.join(dir, e.name), path.join(aside, e.name));
-      if (redoOf.bugReport) (this.staleBugReports = this.staleBugReports || []).push(redoOf.bugReport);
+      if (redoOf.bugReport) {
+        (this.staleBugReports = this.staleBugReports || []).push(redoOf.bugReport);
+        if (this.opts.rerunReason !== 'rerun') {   // script fixed: the NG came from the script, not the product
+          try {
+            const bj = path.join(path.dirname(path.resolve(path.dirname(this.testcaseFile), redoOf.bugReport)), 'bug.json');
+            const j = JSON.parse(fs.readFileSync(bj, 'utf8')); j.invalid = true; j.invalidReason = `written with a broken script; ${c.id} run again after the script fix (${nowIso().slice(0, 16)})`;
+            fs.writeFileSync(bj, JSON.stringify(j, null, 2), 'utf8');
+          } catch (_) { /* no bug.json */ }
+        }
+      }
       console.log(this.opts.rerunReason === 'rerun' ? `🔁 ${c.id}: run again on request in ${folder} (previous: ${lb(redoOf.status)})` : `🛠️  ${c.id}: script fixed → run again in ${folder}`);
     }
     const r = this.baseResult(c, STATUS.NOT_RUN);
@@ -686,6 +702,11 @@ class Run {
    */
   async _executeWithRetry(c, r, fn, o, dir, folder, device) {
     const rt = { timeout: 5, fail: 2, ...(typeof this.opts.retries === 'number' ? { timeout: this.opts.retries, fail: Math.min(2, this.opts.retries) } : this.opts.retries || {}), ...(o.retries || {}) };
+    // a case that creates / changes / deletes data is NOT run a second time automatically: the retry would find the
+    // record of attempt 1 and hide the real NG. Detected from the testcase text; run.case(id, fn, { changesData: false })
+    // or { retries: {…} } overrides.
+    const changesData = o.changesData !== undefined ? !!o.changesData : changesDataCase(c);
+    if (changesData && !o.retries) { rt.timeout = 1; rt.fail = 1; if (!this.scriptCheck) r.notes.push('Creates / changes data - no automatic second run (an NG is never hidden by a retry)'); }
     if (this.scriptCheck) { rt.timeout = 1; rt.fail = 1; }
     const keep = { seq: r.seq, evidenceFolder: r.evidenceFolder, startedAt: r.startedAt, notes: [...(r.notes || [])], retest: r.retest };
     const history = []; let attempt = 0; let kind = null; let lastFail = null;
@@ -791,6 +812,10 @@ class Run {
       tc.device = device;
       tc.lang = device && device.lang ? device.lang : null; tc.language = device && device.language ? device.language : null;
       tc._watchPage(page, 'main');
+      if (videoOn && o.loadingPage !== false && this.opts.loadingPage !== false) {
+        const name = String(this.opts.appName || 'the application').replace(/[<>&]/g, '');
+        await page.setContent(`<!DOCTYPE html><html><body style="margin:0;display:grid;place-items:center;height:100vh;font:20px sans-serif;background:#f4f6f8;color:#333">Opening ${name}…</body></html>`, { waitUntil: 'domcontentloaded', timeout: 5000 }).catch(() => {});
+      }
       await fn(tc);
     } catch (err) {
       // Error outside a step = setup / precondition problem → BLOCKED (unless a verification failed)
@@ -884,6 +909,7 @@ class Run {
         startedAt: this.startedAt, endedAt: nowIso(), baseURL: this.opts.baseURL || '',
         browser: this.browserLabel || (this.opts.browser && this.opts.browser.name) || 'chromium', videoMode: this.videoMode || '', awsIdentity: this.awsIds ? Object.values(this.awsIds).map((x) => x.text).join('; ') : '', environment: this.opts.environment || '', scope: this.isRegression() ? 'Full regression (error-message testcases included)' : `Happy case${this.runsErrorCases() ? ' + error-message testcases (asked)' : ' (error-message testcases skipped)'}`,
         statusLabels: this.opts.statusLabels, resultFormat: this.opts.resultFormat || 'auto', resumedFrom: this.resumeFrom || '', rerunOf: this.rerunFrom || '', retest: !!(this.rerunFrom || this.opts.retest), devices: this._devices().map((d) => d.label), languages: langLib.parse(this.opts.languages).map((l) => l.label),
+        pic: (this.opts.writeBack && this.opts.writeBack.pic) || this.opts.pic || '', dateFormat: (this.opts.writeBack && this.opts.writeBack.dateFormat) || this.opts.dateFormat || '',
         parserWarnings: this.parsed.warnings, analysisReport: fs.existsSync(path.join(this.reportDir, 'pre-execution-analysis.md')) ? 'pre-execution-analysis.md' : null,
         ...extra,
       },
@@ -899,6 +925,17 @@ class Run {
     data.gaps = findings.collectGaps(this, ordered, sgList);
     const files = await writeAllReports(this.dir, data, this.parsed);
     const extraLinks = [];
+    // createRun({ writeBack: { pic, dateFormat } }): results into the testcase file itself (first run → Result / Date /
+    // PIC, later runs → Re-test columns only; the first result is never changed; a copy is kept in _old/testcase/)
+    if (this.opts.writeBack) {
+      try {
+        const wbOpts = typeof this.opts.writeBack === 'object' ? this.opts.writeBack : {};
+        const res = await require('./result-writeback').fillResults(wbOpts.file || this.testcaseFile, [{ data, folder: this.dir }], { pic: data.run.pic, dateFormat: data.run.dateFormat });
+        const n = (k) => res.written.filter((x) => x.did === k).length;
+        console.log(`🖊️  Results written into ${path.basename(res.file)}: ${n('first')} first result(s), ${n('retest')} re-test(s), ${n('kept')} kept${res.backup ? ` (copy before: ${path.relative(path.dirname(res.file), res.backup)})` : ''}`);
+        if (res.sheetsWithoutTemplate.length) console.log(`   ⚠️  No Result / Re-test result columns in sheet(s) ${res.sheetsWithoutTemplate.join(', ')} - not written`);
+      } catch (e) { console.log(`   ⚠️  Results not written into the testcase file: ${shortError(e)}`); this.runWarnings.push(`writeBack: ${shortError(e)}`); }
+    }
     const put = (name, text, label) => { const p = path.join(this.reportDir, name); fs.writeFileSync(p, text, 'utf8'); files.push(p); extraLinks.push(`- [${label}](${name})`); };
     if (comparison) put('comparison.md', hist.comparisonMd(comparison), `Comparison with ${comparison.previous}: ${comparison.newFail.length} new ${lb('FAIL')}, ${comparison.fixed.length} fixed, ${comparison.stillFail.length} still ${lb('FAIL')}`);
     if (visual) put('visual-diff.md', hist.visualDiffMd(visual), `Screen changes vs ${visual.previous}: ${visual.changed.length} of ${visual.compared} screenshots changed`);
@@ -936,7 +973,7 @@ class Run {
     if (comparison) console.log(`🔎 vs ${comparison.previous}: new ${lb('FAIL')} ${comparison.newFail.length} | fixed ${comparison.fixed.length} | still ${lb('FAIL')} ${comparison.stillFail.length}${visual ? ` | screens changed ${visual.changed.length}/${visual.compared}` : ''}`);
     data.bugs.forEach((b) => console.log(`🐞 ${b.id} → ${b.file}`));
     if (this.scriptFixNeeded.length) console.log(`🛠️  SCRIPT FIX NEEDED (not a test result): ${this.scriptFixNeeded.join(', ')} → fix the script, then run again with createRun({ resume: '${path.basename(this.dir)}', redo: ${JSON.stringify(this.scriptFixNeeded)} })`);
-    if ((this.staleBugReports || []).length) console.log(`⚠️  Bug report(s) written with the broken script (ask the user before deleting): ${this.staleBugReports.join(', ')}`);
+    if ((this.staleBugReports || []).length) console.log(`⚠️  Bug report(s) written with the broken script (marked invalid; list them with scripts/bug-cleanup.js and delete only after the user says yes): ${this.staleBugReports.join(', ')}`);
     require('./resume-note').writeResume(this, { complete: !this.scriptFixNeeded.length });
     return { dir: this.dir, summary: s, files, scriptFixNeeded: this.scriptFixNeeded, staleBugReports: this.staleBugReports || [] };
   }
@@ -1883,5 +1920,6 @@ require('./display-checks')({ CaseRun, StepEvidence, backend, hl, BlockedError, 
 require('./aws-flow')(StepEvidence, { backend, BlockedError, VerificationError, nowIso, shortError });
 require('./email-checks')({ StepEvidence, BlockedError, VerificationError, nowIso, shortError });
 require('./i18n-checks')({ StepEvidence, hl, VerificationError, nowIso });
+require('./field-helpers')({ Run, CaseRun, StepEvidence, BlockedError, VerificationError, nowIso });
 
 module.exports = { createRun, makeResultDir, STATUS, BlockedError, VerificationError, summarize };

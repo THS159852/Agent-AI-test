@@ -167,9 +167,24 @@ function overview(p) {
     <div class="fig"><b>${p.counts.openChanges}</b><span>thay đổi đang mở</span></div>
     <div class="fig"><b>${p.counts.drafts}</b><span>testcase draft</span></div>
     <div class="fig"><b>${p.modules.length}</b><span>module</span></div>
+    ${(p.qa || []).length ? `<div class="fig ${qaOpenCount(p) ? 'hot' : ''}"><b>${qaOpenCount(p)}</b><span>câu hỏi Q&amp;A chờ trả lời</span></div>` : ''}
   </div>
   <h3>Status testcase</h3><div class="bars" style="margin:12px 0 28px">${bars || '<div class="empty">Chưa có testcase.</div>'}</div>
-  <h3>Thay đổi đang mở</h3>${changes(p, open.slice(-10).reverse(), 'Không có thay đổi đang mở.')}`;
+  <h3>Thay đổi đang mở</h3>${changes(p, open.slice(-10).reverse(), 'Không có thay đổi đang mở.')}
+  ${qaBlock(p)}${decisionsBlock(p)}`;
+}
+
+// customer Q&A workbooks (re-read at every sync) and decisions the user gave in chat
+const qaOpenCount = (p) => (p.qa || []).reduce((n, f) => n + (f.open || []).length, 0);
+function qaBlock(p) {
+  if (!(p.qa || []).length) return '';
+  return `<h3 style="margin-top:28px">Câu hỏi Q&amp;A chờ khách trả lời</h3>${p.qa.map((f) => `<p class="muted" style="margin:8px 0">${esc(f.file)} · ${f.questions} câu hỏi · ${f.answered} đã có trả lời · ${(f.open || []).length} còn mở · đọc lúc ${esc(when(f.at))}</p>
+  ${(f.open || []).length ? `<div class="tall"><div class="scroll"><table class="stack"><thead><tr><th>No.</th><th>Sheet</th><th>Câu hỏi</th><th>Trạng thái</th></tr></thead><tbody>${f.open.map((q) => `<tr><td class="id" data-l="No.">${esc(q.id)}</td><td data-l="Sheet">${esc(q.sheet || '—')}</td><td data-l="Câu hỏi">${esc(q.question)}</td><td data-l="Trạng thái">${esc(q.status || 'chưa có trả lời')}</td></tr>`).join('')}</tbody></table></div></div>` : '<div class="empty">Tất cả câu hỏi đã có trả lời.</div>'}`).join('')}`;
+}
+function decisionsBlock(p) {
+  const d = (p.decisions || []).slice().reverse();
+  if (!d.length) return '';
+  return `<h3 style="margin-top:28px">Quyết định của user</h3><div class="tall"><div class="scroll"><table class="stack"><thead><tr><th>Thời gian</th><th>Quyết định</th><th>Liên quan</th></tr></thead><tbody>${d.map((x) => `<tr><td class="id" data-l="Thời gian">${esc(when(x.at))}</td><td data-l="Quyết định">${esc(x.text)}</td><td data-l="Liên quan">${esc((x.refs || []).join(', ') || '—')}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
 function modules(p, mod) {
@@ -228,6 +243,7 @@ function history(p) {
   return `<h2>Lịch sử thay đổi</h2>
   <h3 style="margin-top:22px">Nhật ký</h3>
   ${ev.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Thời gian</th><th>Loại</th><th>Nội dung</th></tr></thead><tbody>${ev.map((h) => `<tr><td class="id">${esc(when(h.at))}</td><td>${esc(h.type)}</td><td>${esc(h.text)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Chưa có.</div>'}
+  ${decisionsBlock(p)}
   <h3 style="margin-top:28px">Thay đổi đã đóng</h3>${changes(p, closed, 'Chưa có thay đổi nào đã đóng.')}`;
 }
 

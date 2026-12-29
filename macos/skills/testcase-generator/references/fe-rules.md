@@ -40,7 +40,8 @@ PC) and local limits (GA, mail, real login) · filter the Q&A and mark cases tha
 3. **Filter the Q&A:** only rows of this ticket and layer, split into **settled** and **open**; save as
    `QA_<number>_filtered.md`. Each time the user sends a new Q&A xlsx, read it and diff.
    - Settled Q&A wins over older Backlog comments.
-   - A case that depends on an open question gets the Note `+ Pending: waiting for Q&A sheet ID n`.
+   - A case that depends on an open question gets the Note `+ Pending: waiting for Q&A sheet ID n` — the row is
+     filled yellow and the line follows the SKILL.md format `+ Yellow (pending) [<ref>]: … | List: sheet "Open questions"`.
 4. **Build the test matrix** from the source (condition × screen / API × login state × account kind) before writing cases.
 5. **One case type per round**, in the order happycase → edgecase → negativecase: generate → review (rebuild the
    coverage matrix from the source; never use the generation matrix as proof) → fix every Critical / Major → export →
@@ -136,3 +137,17 @@ through a UTF-8 JSON file (PowerShell 5.1 breaks non-ASCII in a .ps1). Check the
 3. **Where to check:** FE / Network / Console-GA / DB (SELECT) / Mail.
 4. **OK when / NG when.**
 5. **Result note (English, short)** for the result Note column if the case is Block / Pending / local only.
+
+## 9. Field patterns (from real projects)
+
+- **Buttons of a later phase.** The phase of each function comes from the project's phase split document. When the
+  project decides "shown in its normal colour, click does nothing", one check per button: shown, not greyed out;
+  clicking it opens no dialog / screen, shows no message, URL and row unchanged. Never confirm a dialog that does open.
+- **Concurrency "first operation wins".** Two tabs of the same browser on an own record: tab A acts first (success
+  message), tab B acts on its stale row → the conflict message (exact source text) and no success message; reload tab
+  B → the result of tab A is shown.
+- **Over-length input.** The UI may cut input at `maxlength` while the spec asks for an error message. Step: read the
+  field value length; shorter than the pasted text → record NG ("input was cut at the maximum length; the error
+  message was not shown") and STOP without [Save] (the cut value is valid and would create junk data).
+- **Spec change on a built screen** → Dev fix → request confirmed → QC test; until then NT / Block, never NG.
+- **UI differs from the spec** (e.g. a column header): Expected stays as the spec; the difference is a defect.

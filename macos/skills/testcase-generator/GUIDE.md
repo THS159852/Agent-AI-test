@@ -69,6 +69,17 @@ checklist. A technique the context does not support is not applied.
 - Export into `templates/template_testcase.xlsx` (cleaned company template) with `scripts/export-testcases.js`; a template uploaded by the user replaces it (`--template`). `full_testcase_<N>.xlsx` only on request.
 - Prompt with placeholders: `references/prompt-template.vi.md`. Company AI policy: `references/ai-policy.md`.
 
+## Field rules (from real projects)
+
+- Full words, never a bare code: messages in quotes exactly as shown, labels as on screen, data states in plain words; message / API / change / question IDs only in Note (an API value the case checks is data and stays).
+- English only; on-screen texts copied verbatim from the source (EN / JA), never translated or paraphrased.
+- Self-contained cases: a case that changes / deletes data creates its own `<PREFIX>-{RUN}-…` record (`{RUN}` = `yyyyMMddHHmm`); shared read-only records have one named producer case.
+- Preconditions are concrete setup steps (who creates which record, how to do it by hand) + the execution order line; Note `+ Run order: n/N`.
+- Yellow row = depends on an open question, with a `+ Yellow (pending) [<ref>]: …` Note line and an "Open questions" sheet; removed when the question closes.
+- Draft vs final: edits go to `<name>_draft.xlsx` with `+ Change ddmmyy: …` notes; the real run / final file only after the user says "final" (still-open cases listed and asked first).
+- Later-phase buttons: "shown in normal colour, click does nothing"; spec change on a built screen: Dev fix → request confirmed → QC test (NT / Block until then, never NG); 2-tab "first operation wins" edge case; over-length input judged both ways without junk data.
+- Before export: `node scripts/check-testcase-text.js <cases.json | .xlsx | .md>` (bare codes, Vietnamese text, "per CHG- / see OQ- / as defined", yellow ↔ Note); the export also runs it (warn only).
+
 ## Export tips
 
 Copy markdown table into:
@@ -104,4 +115,5 @@ requirement-analyzer (if AC messy) → testcase-generator → testcase-reviewer 
 | `references/fe-rules.md` · `references/be-rules.md` | FE / BE ticket rules |
 | `references/template-format.md` · `templates/template_testcase.xlsx` | Excel template and how it is filled |
 | `scripts/export-testcases.js` | Export into the template / merge the full file |
+| `scripts/check-testcase-text.js` | Text check before export (bare codes, non-English text, yellow ↔ Note) |
 | `references/prompt-template.vi.md` · `references/ai-policy.md` | Prompt with placeholders · company AI policy |

@@ -407,6 +407,24 @@ Testcases/bug/case_03_TC1897_003/
 - Testcase yêu cầu kiểm tra ngôn ngữ (JA / EN / VI) → tìm key chưa dịch, chữ chưa dịch, vỡ ký tự, chữ bị cắt.
 - Password, token, key quan trọng tự bị che (ô xám "masked") trên ảnh và video. Dữ liệu khác để nguyên.
 
+### Quy tắc rút ra từ dự án thật
+
+- **NG không bao giờ thành BLOCKED.** BLOCKED chỉ dùng khi case không chạy được (môi trường, data, account, câu hỏi còn mở).
+  Lỗi sản phẩm gặp ngay lúc chuẩn bị bước (danh sách rỗng, thiếu nút Xoá…) là **NG**, có bug report.
+- **Case tạo / sửa / xoá data không tự chạy lại lần 2.** Chạy lại sẽ thấy record của lần 1 và che mất NG thật.
+- **Mỗi case tự tạo data mình sửa/xoá** (mã riêng theo lần chạy `<prefix>-yyyyMMddHHmm-xx`). Script chỉ được
+  sửa/xoá record do test tạo; data có sẵn trên môi trường không bao giờ bị đụng.
+- **Spec thắng UI:** UI khác spec → NG, Note ghi "UI differs from spec". Màn hình đã build mà spec đổi → chờ dev sửa
+  (NT / Block), không NG.
+- **Nút của chức năng làm ở phase sau:** hiện màu bình thường, bấm không có gì xảy ra — skill tự kiểm.
+- **Ghi kết quả thẳng vào file testcase** (template công ty): lần đầu → Result / Date / PIC; các lần sau chỉ ghi
+  Re-test (NG→OK / NG→NG), kết quả đầu không bao giờ bị sửa; file được copy vào `_old/testcase/` trước khi ghi.
+  Lệnh: `node scripts/fill-results.js --file <file.xlsx> --auto --pic <tên>` (đóng file Excel trước).
+- **Kiểm tra script trước khi chạy** (không mở browser): `node scripts/check-script-steps.js <testcase> <script.js>`.
+- **Bug do lỗi script** được đánh dấu "invalid"; `node scripts/bug-cleanup.js --testcase <file>` liệt kê, chỉ xoá khi
+  bạn đồng ý.
+- Video không còn trắng 4–5 giây đầu (hiện trang "Opening…" trước khi mở app).
+
 ### Test trên Mobile / Tablet
 
 Dùng skill **playwright-mobile-evidences**: Android + iOS, điện thoại + tablet, xoay dọc + ngang.
@@ -601,6 +619,10 @@ testcase của công ty, cột Result ghi giá trị của template (OK / NG / Q
   được giữ trong `test/phaseN/update/update_phase_N/_old/` (không xoá). File mới và kết quả chạy nằm trong
   `update_phase_N/` theo cây giống phase.
 - Phase chỉ "final" khi bạn báo dev không sửa phase đó nữa.
+
+- **File Q&A của khách** (tên có Q&A / QA list / 質問…) được đọc lại mỗi lần đồng bộ: câu hỏi mới, câu trả lời mới,
+  đổi trạng thái thành bản ghi để phân tích ảnh hưởng; trang tracker có mục "Câu hỏi Q&A chờ khách trả lời".
+- **Quyết định của bạn trong chat** được lưu vào tracker và hiện ở mục "Quyết định của user".
 
 ## 9. Chỉnh kết quả sau khi kiểm tra thủ công
 

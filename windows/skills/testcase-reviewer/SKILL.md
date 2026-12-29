@@ -66,6 +66,24 @@ Check each test case against generator + global rules:
 | Priority / Type / Auto Candidate | Missing or inconsistent with risk |
 | One verification | One TC asserts multiple unrelated outcomes |
 
+**Field checks** (all found by users after AI generation and review — check them every time):
+
+| Check | Finding type |
+|---|---|
+| Any bare code (MSG / API / CHG / question ID) in Preconditions / Steps / Data / Expected — an API value the case checks (`rule is "MSG-109-E11"`) is data and allowed | Quality – **Major** |
+| Any non-English text, or a message / label not identical to the source text (EN / JA, never translated or paraphrased) | Quality – **Major** |
+| A case that changes / deletes data but uses a shared record (instead of its own `<PREFIX>-{RUN}-…` record) | Design – **Major** (order dependency) |
+| A precondition that says "record exists" without who creates it (named producer case) and how | Quality – Minor |
+| A step with an expected result that cannot be verified by a check | Testability – **Major** |
+| Yellow fill without a `+ Yellow (pending)` Note line, or a Note line without the fill | Consistency – Minor |
+| Expected result based on a closed / superseded change ID | Accuracy – **Major** |
+| Column header / label judged against the UI instead of the spec | Accuracy – **Major** (the spec wins; a UI difference is a defect) |
+
+Run the generator's text check first and turn every hit into a finding:
+`node ../testcase-generator/scripts/check-testcase-text.js <testcases.xlsx | cases.json | testcases.md> [--sheet <name>]`
+(bare codes, Vietnamese text, "per CHG- / see OQ- / as defined" in Expected, yellow fill ↔ pending Note; exit 1 =
+Major found). The script does not judge source fidelity, producer cases or testability — check those by reading.
+
 ### Step 3: Source alignment
 
 For each TC, compare Steps + Expected Result to the cited AC/BR/UI:
@@ -189,8 +207,8 @@ Use this template:
 | Severity | Use when |
 |----------|----------|
 | **Critical** | Wrong expected result vs AC; security/permission hole; wrong screen that would fail execution; uncovered P0 happy-path / mapping row |
-| **Major** | Missing P0/P1 matrix coverage; status-only assertion where spec requires data/mapping; invented rule; unusable steps; non-English Expected Result; assumed coverage of a distinct branch |
-| **Minor** | Wording, ID style, Auto Candidate, non-blocking duplicate nuance |
+| **Major** | Missing P0/P1 matrix coverage; status-only assertion where spec requires data/mapping; invented rule; unusable steps; non-English Expected Result; assumed coverage of a distinct branch; bare code instead of the full text; UI text not identical to the source; data-changing case on a shared record; unverifiable expected result; expected based on a closed / superseded change; expected adapted to the UI instead of the spec |
+| **Minor** | Wording, ID style, Auto Candidate, non-blocking duplicate nuance; "record exists" precondition without producer / how; yellow fill ↔ pending Note mismatch |
 
 ### Verdict rules
 
@@ -214,6 +232,8 @@ Use this template:
 | Assuming similar cases share one TC | Separate rows for different flags, merges, endpoints, or outcomes |
 | One happy case per API | Cover every specified success branch before Pass |
 | Skipping the coverage matrix / trusting generator summary | Rebuild and score the matrix from source before any verdict |
+| Accepting "shows MSG-105-E02" because the code is correct | Major: the full message text must be in the case; code in Note |
+| Judging a header / label by the current UI | The spec wins; the UI difference is a defect |
 
 ## Related skills
 

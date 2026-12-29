@@ -196,48 +196,19 @@ const evidenceRef = (c) => (c.evidenceFolder ? `${c.evidenceFolder}/` : '');
 const resultValues = (c) => [lb(c.status), c.actual || '', (c.status === 'FAIL' && c.note) || c.reason || '', evidenceRef(c), c.startedAt || c.endedAt || ''];
 
 // Company testcase template (header row with Result + Re-test result columns): the results go into its own columns with
-// its own values (OK / NG / QA / Block / NT / 対象外, retest NG→OK / NG→NG) instead of extra columns.
-const TEMPLATE_VALUE = { PASS: 'OK', FAIL: 'NG', QA: 'QA', BLOCKED: 'Block', 'IN PROGRESS': 'NT', 'NOT RUN': 'NT', SKIPPED: 'NT', RETEST: 'NG' };
-const OUT_OF_SCOPE_RE = /out of scope|対象外|ngoài scope|ngoài phạm vi/i;
-function templateValue(c) {
-  if (['NOT RUN', 'SKIPPED'].includes(c.status) && OUT_OF_SCOPE_RE.test(`${c.note || ''} ${c.reason || ''}`)) return '対象外';
-  return TEMPLATE_VALUE[c.status] || 'NT';
-}
-function templateColumns(hdr) {
-  const at = {}; const names = [];
-  hdr.eachCell((cell, col) => { names[col] = String(cell.text || '').replace(/\s+/g, ' ').trim(); });
-  const find = (re, from = 1) => { for (let k = from; k < names.length; k++) if (names[k] && re.test(names[k])) return k; return 0; };
-  at.result = find(/^(result|testing result|判定結果|結果)$/i);
-  at.retest = find(/^re-?test result$/i);
-  if (!at.result || !at.retest) return null;
-  at.date = find(/^(date|実施日|日付)$/i, at.result);
-  at.retestDate = find(/^re-?test date$/i, at.retest);
-  at.note = find(NOTES_RE, at.retest) || find(NOTES_RE, at.result); // the result Note (after Result), not the design Note
-  at.evidence = find(/^evidences?$/i);
-  return at;
-}
-const shortDate = (iso) => { const d = iso ? new Date(iso) : new Date(); return isNaN(d) ? '' : `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`; };
-function writeTemplateRow(row, at, c, retest) {
-  const set = (col, v) => { if (!col || v === undefined) return; const cell = row.getCell(col); cell.value = v; cell.alignment = { wrapText: true, vertical: 'top' }; };
-  const when = shortDate(c.startedAt || c.endedAt);
-  const kept = c.executed === false && c.keptFrom;
-  const wasNg = ['FAIL', 'RETEST'].includes(c.prevStatus) || /^NG$/.test(String(row.getCell(at.result).text || '').trim());
-  if (retest && !kept && wasNg && ['PASS', 'FAIL'].includes(c.status)) {
-    if (!String(row.getCell(at.result).text || '').trim()) set(at.result, 'NG');
-    set(at.retest, c.status === 'PASS' ? 'NG→OK' : 'NG→NG');
-    set(at.retestDate, when);
-  } else if (!kept || !String(row.getCell(at.result).text || '').trim()) {
-    set(at.result, templateValue(c));
-    if (c.executed !== false) set(at.date, when);
-  }
+// its own values (OK / NG / QA / Block / NT / 対象外, retest NG→OK / NG→NG) instead of extra columns. Shared with
+// writeBack (results written into the testcase file itself): lib/result-writeback.js. The first result is never changed.
+const WB = require('./result-writeback');
+const { setStyle } = WB;
+const templateColumns = WB.templateColumns;
+function writeTemplateRow(row, at, c, retest, opts = {}) {
   const ev = c.evidenceFolder ? evidenceRef(c) : (c.keptEvidence ? `${c.keptEvidence}/` : '');
-  if (at.evidence && ev) set(at.evidence, ev);
-  if (at.note) { const nc = row.getCell(at.note); const v = withNote(nc.text, c); if (v !== nc.text) set(at.note, v); }
+  WB.writeRow(row, at, c, { ...opts, evidence: ev, forceRetest: !!retest && ['FAIL', 'RETEST'].includes(c.prevStatus) });
+  if (at.note) { const nc = row.getCell(at.note); const v = withNote(nc.text, c); if (v !== nc.text) { nc.value = v; setStyle(nc, { alignment: { wrapText: true, vertical: 'top' } }); } }
 }
 
 function statusFill(ws, cell, status) {
-  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + (COLOR[status] || 'FFFFFF') } };
-  cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  setStyle(cell, { fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + (COLOR[status] || 'FFFFFF') } }, font: { bold: true, color: { argb: 'FFFFFFFF' } } });
 }
 
 function addSummarySheets(wb, data) {
@@ -278,21 +249,21 @@ async function exportXlsx(out, data, parsed) {
       const hdr = ws.getRow(sh.headerRow);
       const tpl = data.run.resultFormat !== 'columns' && templateColumns(hdr);
       if (tpl) {
-        data.cases.filter((c) => c.source && c.source.sheet === sh.name).forEach((c) => writeTemplateRow(ws.getRow(c.source.row), tpl, c, data.run.retest));
+        data.cases.filter((c) => c.source && c.source.sheet === sh.name).forEach((c) => writeTemplateRow(ws.getRow(c.source.row), tpl, c, data.run.retest, { pic: data.run.pic, dateFormat: data.run.dateFormat }));
         continue;
       }
       const start = ws.columnCount + 1;
       let notesCol = 0;
       hdr.eachCell((cell, col) => { if (!notesCol && col < start && NOTES_RE.test(String(cell.text || '').trim())) notesCol = col; });
       resultCols(!!notesCol).forEach((t, k) => {
-        const cell = hdr.getCell(start + k); cell.value = t; cell.font = { bold: true };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
+        const cell = hdr.getCell(start + k); cell.value = t;
+        setStyle(cell, { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } } });
         ws.getColumn(start + k).width = k === 0 ? 14 : 36;
       });
       data.cases.filter((c) => c.source && c.source.sheet === sh.name).forEach((c) => {
         const row = ws.getRow(c.source.row);
-        if (notesCol) { const nc = row.getCell(notesCol); const v = withNote(nc.text, c); if (v !== nc.text) { nc.value = v; nc.alignment = { wrapText: true, vertical: 'top' }; } }
-        resultVals(c, !!notesCol).forEach((v, k) => { const cell = row.getCell(start + k); cell.value = v; cell.alignment = { wrapText: true, vertical: 'top' }; });
+        if (notesCol) { const nc = row.getCell(notesCol); const v = withNote(nc.text, c); if (v !== nc.text) { nc.value = v; setStyle(nc, { alignment: { wrapText: true, vertical: 'top' } }); } }
+        resultVals(c, !!notesCol).forEach((v, k) => { const cell = row.getCell(start + k); cell.value = v; setStyle(cell, { alignment: { wrapText: true, vertical: 'top' } }); });
         statusFill(ws, row.getCell(start), c.status);
       });
     }

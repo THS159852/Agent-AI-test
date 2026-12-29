@@ -61,6 +61,16 @@ Luôn cân nhắc:
 - Accessibility (nếu có)
 - Performance (chỉ khi requirement đề cập)
 
+### Quy tắc thực tế (từ dự án thật)
+
+- Tài liệu test viết bằng tiếng Anh; text hiển thị trên màn hình chép nguyên văn từ tài liệu gốc (EN / JA).
+- Không bao giờ chỉ ghi mã (code) trong step / expected result của testcase; mã đưa vào cột Note.
+- Nguồn đúng: mới nhất thắng (ticket / comment của lead → change entry mới nhất → định nghĩa màn hình & message →
+  PRD → bản tóm tắt). Mâu thuẫn hoặc giá trị chưa định nghĩa → Blocked – câu hỏi mở kèm ID của cả hai nguồn.
+- NG không bao giờ bị thay bằng BLOCKED. BLOCKED = chưa thực thi được (môi trường, data, câu hỏi mở).
+- Spec thay đổi trên màn hình đã build → Dev fix → xác nhận request → QC test.
+- Thao tác phá huỷ (sửa / xoá) trên môi trường test chỉ áp dụng cho record do test tạo ra (prefix + run token).
+
 ## Hợp đồng skill
 
 1. `qa-agent-router` load skill khi request user khớp mục đích.

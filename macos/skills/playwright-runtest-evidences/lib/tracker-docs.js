@@ -131,6 +131,48 @@ function changeLogRows(text) {
   return rows;
 }
 
+/**
+ * Customer Q&A workbook (bilingual EN Question / Answer + JA 質問 / 回答): one row per question, keyed by sheet + No.
+ * Works on the text of xlsx / ods / csv / md (markdown tables); the header row is the first row with a question column
+ * (title rows above it are skipped). Returns [{ key, id, sheet, question, answer, status, open, hash, text }].
+ */
+const QA_FILE = /q\s*&\s*a|q\s*and\s*a|(^|[^a-z])qa([\s_-]*(list|sheet|table|log)|[\s_.-]|$)|qna|質問|問合せ|問い合わせ|課題管理|question/i;
+const isQaFile = (rel) => QA_FILE.test(path.basename(rel)) && /\.(xlsx|xlsm|ods|csv|tsv|md|txt)$/i.test(rel);
+function qaRows(text) {
+  const out = []; let sheet = ''; let block = [];
+  const cellsOf = (l) => l.split('|').slice(1, -1).map((x) => x.replace(/<br>/g, '\n').trim());
+  const flush = () => {
+    const rows = block; block = [];
+    const h = rows.findIndex((r) => r.some((c) => /^(question|質問|questions?\s*\(en\)|câu hỏi|q)$|question|質問内容|質問/i.test(c) && c.length < 40));
+    if (h < 0) return;
+    const hdr = rows[h].map((c) => c.replace(/\s+/g, ' '));
+    const col = (re, not) => hdr.findIndex((c) => re.test(c) && !(not && not.test(c)));
+    const iId = col(/^(no\.?|#|id|ref(\.| id)?|番号|q ?no\.?|管理番号|qa ?no\.?)$/i);
+    const qCols = hdr.map((c, k) => (/question|質問|câu hỏi/i.test(c) && !/date|日|by|者|status|no\b/i.test(c) ? k : -1)).filter((k) => k >= 0);
+    const aCols = hdr.map((c, k) => (/answer|回答|trả lời|reply|response/i.test(c) && !/date|日|by|者|status/i.test(c) ? k : -1)).filter((k) => k >= 0);
+    const iSt = col(/status|ステータス|状態|状況|trạng thái|対応/i);
+    for (const r of rows.slice(h + 1)) {
+      const q = qCols.map((k) => r[k] || '').filter(Boolean).join(' / ');
+      if (!q) continue;
+      const id = (iId >= 0 ? r[iId] : r[0]) || String(out.length + 1);
+      const answer = aCols.map((k) => r[k] || '').filter(Boolean).join(' / ');
+      const status = iSt >= 0 ? r[iSt] || '' : '';
+      const closed = /closed|done|answered|resolved|complete|完了|回答済|解決|クローズ|対応済|đã trả lời|đóng/i.test(status);
+      const open = !closed && (!answer || /open|pending|waiting|未回答|未対応|確認中|対応中|保留|chờ/i.test(status));
+      const textRow = hdr.map((c, k) => (r[k] ? `${c}: ${r[k]}` : '')).filter(Boolean).join('\n');
+      out.push({ key: `${sheet}#${id}`, id, sheet, question: q, answer, status, open, hash: sha(`${q}|${answer}|${status}`), text: textRow });
+    }
+  };
+  for (const l of String(text || '').split(/\r?\n/)) {
+    const m = /^##\s*Sheet:\s*(.*)$/.exec(l);
+    if (m) { flush(); sheet = m[1].trim(); continue; }
+    if (/^\|.*\|\s*$/.test(l)) { if (!/^\|[\s:|-]+\|\s*$/.test(l)) block.push(cellsOf(l)); continue; }
+    if (block.length) flush();
+  }
+  flush();
+  return out;
+}
+
 function parseDate(s, now = new Date()) {
   const t = String(s || '').trim();
   let m = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/.exec(t); if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
@@ -186,9 +228,33 @@ function scanDocs({ folders, snapDir, seen = {}, since = null, mask = (x) => x, 
       const snap = path.join(snapDir, `${key}.txt`);
       const oldText = fs.existsSync(snap) ? fs.readFileSync(snap, 'utf8') : null;
       const text = d.text === null ? null : mask(d.text);
-      const rows = text ? changeLogRows(text) : [];
+      const qa = text && isQaFile(f.rel) ? qaRows(text) : [];
+      const rows = text && !qa.length ? changeLogRows(text) : [];
       const base = { source: 'docs', path: f.abs, kind: d.kind, needsAiRead: d.needsAiRead };
-      if (rows.length >= 3) {
+      if (qa.length) {
+        // customer Q&A: new questions, new / changed answers, status changes (first scan: remembered, open ones listed)
+        let known = nowSeen[key];
+        if (!known && oldText) {   // first time read as Q&A but an earlier copy exists: compare with that copy, not "all new"
+          const old = qaRows(oldText); known = Object.fromEntries(old.map((q) => [q.key, q.hash]));
+          nowSeen[`${key}::rows`] = Object.fromEntries(old.map((q) => [q.key, { answer: q.answer, status: q.status }]));
+        }
+        known = known || {};
+        for (const q of qa) {
+          const was = known[q.key]; known[q.key] = q.hash;
+          if (first || was === q.hash) continue;
+          const wasRow = (nowSeen[`${key}::rows`] || {})[q.key] || {};
+          const what = !was ? 'new question' : (!wasRow.answer && q.answer) ? 'answered' : (wasRow.answer !== q.answer) ? 'answer changed' : (wasRow.status !== q.status) ? `status ${wasRow.status || '-'} → ${q.status || '-'}` : 'question changed';
+          const cut = (x, n) => (String(x).length > n ? `${String(x).slice(0, n)}…` : String(x));
+          records.push({
+            ...base, docKey: `${key}#${q.key}`, time: stamp(st.mtime), qa: true, qaOpen: q.open,
+            subject: `Q&A ${q.id} (${what}): ${cut(q.question, 140)}${q.answer ? ` → ${cut(q.answer, 160)}` : ' → (no answer yet)'}`,
+            labels: ['Q&A', `doc ${path.basename(f.rel)}`], docScope: docScope(q.text), body: q.text,
+            files: [{ file: `${key} › ${q.sheet ? q.sheet + ' › ' : ''}${q.id}`, area: 'Docs', test: false, added: 1, deleted: was ? 1 : 0, functions: [], snippet: `${was ? `(${what})\n` : ''}+ ${q.text.split('\n').join('\n+ ')}` }],
+          });
+        }
+        nowSeen[key] = known;
+        nowSeen[`${key}::rows`] = Object.fromEntries(qa.map((q) => [q.key, { answer: q.answer, status: q.status }]));
+      } else if (rows.length >= 3) {
         const known = nowSeen[key] || {};   // id → row hash
         for (const r of rows) {
           const was = known[r.id];
@@ -235,7 +301,14 @@ function scanDocs({ folders, snapDir, seen = {}, since = null, mask = (x) => x, 
     }
   }
   fs.writeFileSync(idxFile, JSON.stringify(index));
-  return { records, first, seen: nowSeen, unread };
+  const qaFiles = [];
+  for (const key of Object.keys(index)) {
+    if (!isQaFile(key)) continue;
+    let t = ''; try { t = fs.readFileSync(path.join(snapDir, `${key}.txt`), 'utf8'); } catch (_) { continue; }
+    const rowsQ = qaRows(t); if (!rowsQ.length) continue;
+    qaFiles.push({ file: key, questions: rowsQ.length, answered: rowsQ.filter((q) => q.answer).length, open: rowsQ.filter((q) => q.open).map((q) => ({ id: q.id, sheet: q.sheet, question: q.question.slice(0, 300), status: q.status })) });
+  }
+  return { records, first, seen: nowSeen, unread, qa: qaFiles };
 }
 
 /** Doc folders next to the test root when none is set (documents, docs, spec(s), design, requirements …). */
@@ -244,4 +317,4 @@ function guessDocFolders(testRoot) {
   return fs.readdirSync(up, { withFileTypes: true }).filter((e) => e.isDirectory() && /^(documents?|docs?|specs?|specifications?|design|requirements?|tai[_-]?lieu|資料|仕様書?)$/i.test(e.name)).map((e) => path.join(up, e.name));
 }
 
-module.exports = { scanDocs, docText, changeLogRows, parseDate, docScope, guessDocFolders };
+module.exports = { scanDocs, docText, changeLogRows, qaRows, isQaFile, parseDate, docScope, guessDocFolders };

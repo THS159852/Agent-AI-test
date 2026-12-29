@@ -36,6 +36,8 @@ Supported inputs:
 - Jira/Linear ticket text or MCP-linked tickets
 - Source code paths
 
+If `.claude/qa-kit.overrides.md` exists in the project, read it first (Backlog MCP server name, context skill to load
+before any QA skill, files to read only) — its settings win over the defaults below.
 If files are referenced with `@path`, read them before routing.
 If a Backlog key or URL is present, read the ticket before routing.
 

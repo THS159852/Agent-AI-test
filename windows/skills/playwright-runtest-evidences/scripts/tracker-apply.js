@@ -12,8 +12,10 @@
  *                              "drafts":  [{ "sheet": "Draft SCR-204", "id": "DRAFT-SCR204-001", "title": "Verify …" }],
  *                              "decision": { "testcase": "approved", "script": "pending", "rerun": "pending" }, "note": "…" } },
  *   "cases":   { "SCR105-HP-004": { "status": "Updating testcase", "note": "…" } },
- *   "history": ["free text"]
+ *   "history": ["free text"],
+ *   "decisions": [{ "text": "Max length follows field X", "refs": ["UPD-012", "OQ-10"], "by": "user" }]
  * }
+ * decisions = what the user decided in chat; kept in the tracker (shown on the page, never lost between sessions).
  * Impacts must name a testcase that exists in the phase (sheet + id) or a draft listed in "drafts" — else it stops.
  */
 const fs = require('fs');
@@ -60,6 +62,11 @@ const testRoot = path.resolve(o.test); const phase = Number(o.phase);
   }
   if (errors.length) { console.error(`Nothing written:\n- ${errors.join('\n- ')}`); process.exit(2); }
   for (const h of patch.history || []) log.push(h);
+  for (const d of patch.decisions || []) {
+    if (!d || !String(d.text || '').trim()) continue;
+    (t.userDecisions = Array.isArray(t.userDecisions) ? t.userDecisions : []).push({ at: now, text: String(d.text).trim(), refs: [].concat(d.refs || []).map(String), by: d.by || 'user' });
+    log.push(`User decision: ${String(d.text).trim().slice(0, 160)}`);
+  }
   if (patch.statusLabels) t.statusLabels = { ...(t.statusLabels || {}), ...patch.statusLabels };
   if (log.length) t.history.push({ at: now, type: 'update', text: log.join(' · ') });
   T.save(testRoot, phase, t);

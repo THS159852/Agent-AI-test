@@ -60,7 +60,8 @@ node <skill>/scripts/export-testcases.js --cases happycase_<N>.xlsx,edgecase_<N>
 ```
 
 JSON fields per case: `system, screen, viewpoint, detail, preconditions, case, step, data, expected, note, highlight`
-(`highlight: true` = yellow, case may change). Optional `accounts: [{code, login, type, kind, term, uid, usedIn, note}]`
+(`highlight: true` = yellow, case depends on an open question — with a `+ Yellow (pending) [<ref>]: …` Note line).
+After writing, the export runs `scripts/check-testcase-text.js` on the output (warn only; `--no-check` skips it). Optional `accounts: [{code, login, type, kind, term, uid, usedIn, note}]`
 and `accountsTitle` fill the "Test accounts (local)" sheet. Text is written as text (a value starting with `+` or `=`
 never becomes a formula). On Windows with Excel the file is written through Excel (charts, formulas, validations
 kept); elsewhere ExcelJS is used and the hidden summary charts are dropped (the script says so).
