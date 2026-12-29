@@ -163,6 +163,8 @@ Positive · Negative · Boundary · Validation · Exception · Permission/Role �
 
 ### Step 4: Write test cases
 
+> **Examples only.** Names, codes, prefixes, labels, URLs and selectors in these rules (QC-AUTO, Cancel Application, SCR109-HP-003, MSG-105-E02, mm/dd/yyyy, Ant Design messages …) are examples from one project. In a real project always use that project's own values: its testcase file and template, its spec / message definitions, its phase split document, its config (`createRun` options) and `.claude/qa-kit.overrides.md`. Never copy an example value into a project script or testcase; when a value is not known, ask the user.
+
 #### Language rule (mandatory)
 
 **Every field of every test case must be written in English** — Title, Preconditions, Test Data, Steps, **Expected Result**, Test Type, and any notes. Never write Expected Result (or any other column) in Vietnamese, even if the source requirement is in Vietnamese. Translate requirement content into English when authoring cases.

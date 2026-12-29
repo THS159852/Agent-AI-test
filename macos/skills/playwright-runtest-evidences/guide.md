@@ -409,6 +409,8 @@ Testcases/bug/case_03_TC1897_003/
 
 ### Quy tắc rút ra từ dự án thật
 
+> **Chỉ là ví dụ:** tên, mã, prefix, nhãn nút, định dạng ngày trong các quy tắc này lấy từ một dự án mẫu. Khi chạy trong dự án thật, skill luôn dùng giá trị của chính dự án đó (file testcase, spec, tài liệu chia phase, cấu hình, `.claude/qa-kit.overrides.md`); không biết thì hỏi bạn, không chép giá trị ví dụ.
+
 - **NG không bao giờ thành BLOCKED.** BLOCKED chỉ dùng khi case không chạy được (môi trường, data, account, câu hỏi còn mở).
   Lỗi sản phẩm gặp ngay lúc chuẩn bị bước (danh sách rỗng, thiếu nút Xoá…) là **NG**, có bug report.
 - **Case tạo / sửa / xoá data không tự chạy lại lần 2.** Chạy lại sẽ thấy record của lần 1 và che mất NG thật.

@@ -598,6 +598,8 @@ Testing on Android / iOS phones and tablets, portrait and landscape, is the **pl
 
 Lessons from day-to-day use on a customer project. They come before convenience:
 
+> **Examples only.** Names, codes, prefixes, labels, URLs and selectors in these rules (QC-AUTO, Cancel Application, SCR109-HP-003, MSG-105-E02, mm/dd/yyyy, Ant Design messages …) are examples from one project. In a real project always use that project's own values: its testcase file and template, its spec / message definitions, its phase split document, its config (`createRun` options) and `.claude/qa-kit.overrides.md`. Never copy an example value into a project script or testcase; when a value is not known, ask the user.
+
 | Rule | How |
 |---|---|
 | **NG is never replaced by BLOCKED.** BLOCKED = the case could not be executed (environment down, seed data / account missing, open question) | The runner keeps the NG of an earlier attempt. After the run, read every BLOCKED reason: one caused by the case's own earlier attempt (record already created …) is corrected to NG |

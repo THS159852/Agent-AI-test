@@ -8,6 +8,7 @@
  *   ev.clickInert(locator, label)      button of a function built in a later phase: shown in its normal colour, click does nothing
  *   ev.wait(ms, { real: true })        cosmetic pause ÷ speed; real: true = meaningful wait, never shortened
  *
+ * All names / prefixes / labels below are EXAMPLES — a project script uses the project's own values (testcase, config).
  * Data safety config: createRun({ dataSafety: { prefix: 'QC-AUTO', protected: ['QC-AUTO-SMOKE-01'] } })
  * (default prefix: 'VL Test' / 'VL-TEST' / 'VLTEST', same as the bulk data rule).
  */
