@@ -375,6 +375,12 @@ Testcases/bug/case_03_TC1897_003/
 - Đang chạy mà bị tắt / lỗi giữa chừng → "chạy tiếp" → chạy nốt các case chưa chạy, cùng folder kết quả.
 - Mỗi lần chạy tự so sánh với lần trước: `report/comparison.md` (case mới fail, đã fix, vẫn fail) và
   `report/visual-diff.md` (màn hình thay đổi, có ảnh đánh dấu vùng đổi màu đỏ — chỉ để tham khảo, không đổi status).
+- **Lần trước bị bug (NG), lần này đã fix (OK)** → giữ evidence của **cả 2 lần** trong
+  `evidences/case_XX_<ID>/bug_vs_fixed/`: `bug_<lần chạy>/` là bản copy evidence lần bị bug (ảnh, video, report),
+  `compare.html` đặt 2 video và từng step (status, kết quả, ảnh) cạnh nhau để so sánh, `compare.md` là bản Markdown.
+  `report/bug_vs_fixed.md` liệt kê mọi case như vậy; `bug.json` của bug cũ được ghi `fixed: true`. Áp dụng cho
+  retest folder mới, chạy lại cùng folder (`--redo` / `rerun-case.js`) và lần chạy thường sau khi dev fix. Chạy lại vì
+  sửa script (NG do script) thì không tính là fix. Tắt: `createRun({ fixCompare: false })`.
 
 ### Các file thêm trong report
 

@@ -476,8 +476,11 @@ class Run {
     const c = this.findCase(idOrCase);
     if (this._keepPrevious(c)) return;
     const r = this.baseResult(c, STATUS.BLOCKED, reason);
+    r.executed = false;   // not executed: regenerate-report must not re-derive it from its NOT RUN steps
+    r.blockedBy = 'block';
     r.endedAt = nowIso();
     this.results.set(c.id, r);
+    (this._blockedHere = this._blockedHere || new Set()).add(c.id);
     hist.saveState(this);
     console.log(`⛔ ${c.id} BLOCKED — ${reason}`);
   }
@@ -589,6 +592,8 @@ class Run {
       console.log(`↪️  ${c.id} already done in ${this.resumeFrom} (${done.status}) — kept`);
       return done;
     }
+    // run.block(id) earlier in this run: keep BLOCKED, never execute and overwrite it
+    if (this._blockedHere && this._blockedHere.has(c.id)) { console.log(`⛔ ${c.id} kept BLOCKED (run.block earlier in this run) — not executed`); return this.results.get(c.id); }
     if (this._keepPrevious(c)) return this.results.get(c.id);
     // Status / Bug columns of the testcase file: only Open / In progress run; Blocked / CNT skipped; bug → retest only
     const st = require('./case-status').decide(c, this.opts);
@@ -670,6 +675,11 @@ class Run {
         if (!this.scriptCheck) console.log(`   🧾 Script: ${r.evidenceFolder}/${r.caseScript}`);
       } catch (e) { r.notes.push(`Case script not saved: ${shortError(e)}`); }
     }
+    // NG in an earlier run, OK now → evidence of the bug run + the fixed run side by side (bug_vs_fixed/compare.html)
+    try {
+      const fc = require('./fix-compare').writeFixCompare(this, c, r, dir, redoOf);
+      if (fc) { console.log(`   🔀 Bug → fixed: ${r.evidenceFolder}/${fc.html} (NG evidence from ${fc.from})`); }
+    } catch (e) { r.notes.push(`Bug → fixed comparison not written: ${shortError(e)}`); }
     writeCaseEvidenceReport(path.join(dir, 'evidence-report.md'), r);
     hist.saveState(this);
     const icon = { PASS: '✅', FAIL: '❌', BLOCKED: '⛔', 'IN PROGRESS': '⏳', 'NOT RUN': '⚪', SKIPPED: '⚪' }[r.status] || '';
@@ -955,6 +965,15 @@ class Run {
         console.log(`📝 Test report: ${tr.issues} run issue(s) | ${tr.missing} missing testcase(s) | ${tr.redundant} redundant testcase(s) → report/test_report.xlsx`);
       } catch (e) { console.log(`   ⚠️  test_report.xlsx not written: ${shortError(e)}`); }
     }
+    // NG before → OK now: index of the bug-vs-fixed comparisons (evidence of both runs side by side)
+    const fixedList = ordered.filter((c) => c.fixCompare);
+    if (fixedList.length) {
+      const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+      put('bug_vs_fixed.md', [`# Bug → fixed (${fixedList.length})`, '', '_NG in an earlier run, OK in this run. Each link opens the evidence of both runs side by side._', '',
+        '| Testcase | NG in | NG reason | Compare | NG evidence |', '|---|---|---|---|---|',
+        ...fixedList.map((c) => `| ${c.id} | ${c.fixCompare.from} | ${String(c.fixCompare.bugReason || '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').slice(0, 150)} | [compare.html](../${enc(c.evidenceFolder + '/' + c.fixCompare.html)}) | [folder](../${enc(c.evidenceFolder + '/' + c.fixCompare.bugEvidence)}) |`), ''].join('\n'),
+        `Bug → fixed: ${fixedList.length} testcase(s) with the evidence of the NG run and the OK run side by side`);
+    }
     if (data.bugs.length) extraLinks.push(...data.bugs.map((b) => `- 🐞 ${b.id}: \`${b.file}\` (next to the testcase file)`));
     if (extraLinks.length) fs.appendFileSync(path.join(this.reportDir, 'summary.md'), `\n\n## More from this run\n\n${extraLinks.join('\n')}\n`, 'utf8');
     // API calls of the run → Postman + Bruno collections (api-test-data/), unless createRun({ apiCollections: false })
@@ -972,6 +991,7 @@ class Run {
     files.forEach((f) => console.log(`   📄 ${path.relative(this.dir, f)}`));
     if (comparison) console.log(`🔎 vs ${comparison.previous}: new ${lb('FAIL')} ${comparison.newFail.length} | fixed ${comparison.fixed.length} | still ${lb('FAIL')} ${comparison.stillFail.length}${visual ? ` | screens changed ${visual.changed.length}/${visual.compared}` : ''}`);
     data.bugs.forEach((b) => console.log(`🐞 ${b.id} → ${b.file}`));
+    if (fixedList.length) console.log(`🔀 Bug → fixed (evidence of both runs kept): ${fixedList.map((c) => c.id).join(', ')} → report/bug_vs_fixed.md`);
     if (this.scriptFixNeeded.length) console.log(`🛠️  SCRIPT FIX NEEDED (not a test result): ${this.scriptFixNeeded.join(', ')} → fix the script, then run again with createRun({ resume: '${path.basename(this.dir)}', redo: ${JSON.stringify(this.scriptFixNeeded)} })`);
     if ((this.staleBugReports || []).length) console.log(`⚠️  Bug report(s) written with the broken script (marked invalid; list them with scripts/bug-cleanup.js and delete only after the user says yes): ${this.staleBugReports.join(', ')}`);
     require('./resume-note').writeResume(this, { complete: !this.scriptFixNeeded.length });

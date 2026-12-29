@@ -20,7 +20,7 @@ const { summarize } = require('../lib/runner');
   for (const c of data.cases) {
     const st = c.steps.map((s) => s.status);
     if (c.executed !== false && !['SKIPPED', 'NOT RUN', 'IN PROGRESS', 'QA', 'RETEST'].includes(c.status) && st.length) {
-      c.status = st.includes('FAIL') ? 'FAIL' : st.includes('BLOCKED') ? 'BLOCKED' : st.every((x) => x === 'PASS') ? 'PASS' : st.every((x) => x === 'NOT RUN') ? 'IN PROGRESS' : 'BLOCKED';
+      c.status = st.includes('FAIL') ? 'FAIL' : st.includes('BLOCKED') ? 'BLOCKED' : st.every((x) => x === 'PASS') ? 'PASS' : st.every((x) => x === 'NOT RUN') ? (c.status === 'BLOCKED' || c.blockedBy ? 'BLOCKED' : 'IN PROGRESS') : 'BLOCKED';
       if (c.status === 'PASS') c.reason = '';
     }
     if (c.evidenceFolder) writeCaseEvidenceReport(path.join(dir, c.evidenceFolder, 'evidence-report.md'), c);

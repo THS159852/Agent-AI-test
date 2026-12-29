@@ -31,6 +31,7 @@ function writeCaseEvidenceReport(file, r) {
   L.push(`| Duration | ${dur(r.durationMs)} |`);
   L.push(`| Video | ${r.videos && r.videos.length ? r.videos.map((v) => `[${v.device}](${enc(v.file)})`).join('<br>') : r.video ? `[${r.video}](${enc(r.video)})` : '-'} |`);
   if (r.bugReport) L.push(`| Bug report | \`${mdCell(r.bugReport)}\` (next to the testcase file) |`);
+  if (r.fixCompare) L.push(`| Bug → fixed | NG in ${mdCell(r.fixCompare.from)}: ${mdCell(String(r.fixCompare.bugReason || '').slice(0, 150))}<br>[Both runs side by side](${enc(r.fixCompare.html)}) · [NG evidence](${enc(r.fixCompare.bugEvidence)}) |`);
   L.push('');
   if (r.devices && r.devices.length) {
     L.push('## Devices', '', '| Device | OS | Browser | Orientation | Status | Reason |', '|---|---|---|---|---|---|');

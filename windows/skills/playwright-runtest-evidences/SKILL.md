@@ -725,6 +725,16 @@ node "$SKILL_DIR/scripts/rerun-case.js" <testcase file> 3-7,TC_012 --new --speed
 - Every run compares itself with the previous run of the same testcase file: `report/comparison.md` (new FAIL / fixed /
   still FAIL) and `report/visual-diff.md` + `visual-diff/` (screenshots that changed — informational, look at them and
   report unexpected UI changes). `compare: false` / `visualDiff: false` turn them off.
+- **Bug → fixed: evidence of BOTH runs is kept.** A testcase that was NG in an earlier run and is OK now (retest in a new
+  folder, `rerun`, `--redo` / `rerun-case.js` in the same folder, or a normal run after the dev fix) gets
+  `evidences/case_XX_<ID>/bug_vs_fixed/`: `bug_<run>/` = a **copy** of the NG run's evidence (screenshots, video,
+  evidence-report; the earlier result folder stays complete), `compare.html` = both videos and every step (status,
+  actual, screenshots) side by side, `compare.md` = the same as Markdown. The case's evidence-report gets a
+  "Bug → fixed" row, `report/bug_vs_fixed.md` lists every such case of the run, and the NG run's `bug.json` gets
+  `fixed: true` + `fixedIn`. Source of the NG: the evidence moved aside by the redo → the run given to `rerun` → the
+  latest earlier run where the case was executed (only when it was NG there). A redo after a **script** fix is not a
+  product fix → no comparison. `createRun({ fixCompare: false })` turns it off. Show the user the compare.html link
+  of each fixed case in the final answer.
 
 ### 6c. Test report (Excel) per run and final report of the ticket
 
@@ -879,6 +889,7 @@ Testcases/
     │   ├── evidence.xlsx                   ← evidence workbook: summary + one sheet per testcase with its images
     │   ├── testcase_suggestions.md         ← inferred steps / fields / buttons the testcase does not mention
     │   ├── comparison.md, visual-diff.md   ← vs the previous run (when there is one)
+    │   ├── bug_vs_fixed.md                 ← NG before → OK now: links to each case's side-by-side comparison
     │   └── testcase_results.xlsx|.csv|.md|.json   ← auto-selected by input format
     └── evidences/
         ├── evidence-report.md              ← index of all evidence folders
@@ -890,6 +901,7 @@ Testcases/
         │   ├── step_04.png + step_04_sql.csv/.json ← DB evidence
         │   ├── step_05.png + step_05_aws.txt       ← AWS CLI evidence
         │   ├── execution_TC1897_001.webm
+        │   ├── bug_vs_fixed/               ← only when NG before → OK now: bug_<run>/ (NG evidence copy) + compare.html/.md
         │   └── evidence-report.md
         └── case_02_TC1897_002/ …
 ```
@@ -912,7 +924,7 @@ Testcases not run (CNT / Q&A / Retest / BLOCKED from the status) and pre-blocked
 `createRun(opts)` — `testcaseFile` (required), `baseURL`, `environment`, `analysisFile` | `analysis` (markdown),
 `browser: { name: 'chromium'|'firefox'|'webkit', headless, slowMo, launchOptions }`, `contextOptions` (viewport, storageState, httpCredentials, locale…),
 `video` (default true), `videoMode` (`'auto'` default: Playwright video if ffmpeg exists, else Chrome screencast | `'native'` | `'screencast'`),
-`languages` (`['ja', 'en', 'vi']` — every testcase runs per language, 5l), `languageSwitch` (`'locale'` | `{ query }` | `{ path }` | `{ cookie }` | `{ localStorage }` | `'ui'`), `retries` (default `{ timeout: 5, fail: 2 }`; cases that change data: no retry), `writeBack` (`{ pic, dateFormat, file }` — results into the testcase file, 5q), `dataSafety` (`{ prefix, protected }`, 5q), `appName` / `loadingPage` (page shown before the first navigation, default on with video), `redo` (with `resume`: cases whose script was fixed), `scriptCheck` (trial run, 5o), `only` (`['TC_ID']` — run these cases only), `caseScripts` (default true, 5p), `scriptPrelude` (shared code for saved scripts), `scriptCheckTimeout` (default 8000 ms),
+`languages` (`['ja', 'en', 'vi']` — every testcase runs per language, 5l), `languageSwitch` (`'locale'` | `{ query }` | `{ path }` | `{ cookie }` | `{ localStorage }` | `'ui'`), `retries` (default `{ timeout: 5, fail: 2 }`; cases that change data: no retry), `writeBack` (`{ pic, dateFormat, file }` — results into the testcase file, 5q), `dataSafety` (`{ prefix, protected }`, 5q), `fixCompare` (default true — NG before → OK now keeps both runs' evidence in bug_vs_fixed/, 6b), `appName` / `loadingPage` (page shown before the first navigation, default on with video), `redo` (with `resume`: cases whose script was fixed), `scriptCheck` (trial run, 5o), `only` (`['TC_ID']` — run these cases only), `caseScripts` (default true, 5p), `scriptPrelude` (shared code for saved scripts), `scriptCheckTimeout` (default 8000 ms),
 `caption` (default true), `speed` (default 1.5 = pauses ÷ 1.5; 1 = old pace, 1.25 = a little slower), `highlightMs` (default 700 ÷ speed, at least 350 ms),
 `testDataSuffix` (marker added by `fillData`, default `'VL Test'`), `testDataPosition` (`'prefix'` default — "VL Test …" \| `'suffix'`), `apiCollections` (default true), `scope` (`'happy'` default \| `'regression'`), `retest` (`true` \| `['TC_ID']` — run cases that have a bug), `statusFilter` (default true), `errorMessages` (run error-message testcases in a happy run), `basicAuth` (`'prompt'` = ask in the browser — default for a non-localhost baseURL | `false` | `{ username, password }`), `basicAuthTimeoutMs` (default 600000), `keyPrompt` (default true — key form when a DB / AWS key expires mid-run; `false` = BLOCKED), `keyPromptTimeoutMs` (default 900000),
 `bugReports` (default true), `testReport` (default true), `resultFormat` (`'auto'` = template columns when the file is the company template, `'columns'` = always extra columns), `maskSecrets` (default true), `rerun` (`'failed'` \| result folder), `resume` (`true` \| result folder), `compare` / `visualDiff` (default true), `visualDiffThreshold` (default 0.002), `testcaseSuggestions` / `evidenceExcel` (default true), `mailUrl` (Mailpit / MailHog), `devices` / `orientations` (mobile / tablet — see playwright-mobile-evidences),
