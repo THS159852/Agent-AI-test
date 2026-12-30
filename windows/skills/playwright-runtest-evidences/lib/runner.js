@@ -545,7 +545,7 @@ class Run {
   /**
    * Execute one testcase in its own browser context with its own video.
    * options: { video=true, caption=true, contextOptions, highlightMs, errorCase, devices, orientations,
-   *            bug: { function, summary, platform } }
+   *            bug: { screen, function, summary, platform } }
    * With devices (mobile / tablet) the testcase runs once per device × orientation (own context, video, sub-folder).
    */
   /** Trial run result: which cases need a script fix before the real run. Writes script-check.json in the temp folder. */
@@ -991,6 +991,16 @@ class Run {
     files.forEach((f) => console.log(`   📄 ${path.relative(this.dir, f)}`));
     if (comparison) console.log(`🔎 vs ${comparison.previous}: new ${lb('FAIL')} ${comparison.newFail.length} | fixed ${comparison.fixed.length} | still ${lb('FAIL')} ${comparison.stillFail.length}${visual ? ` | screens changed ${visual.changed.length}/${visual.compared}` : ''}`);
     data.bugs.forEach((b) => console.log(`🐞 ${b.id} → ${b.file}`));
+    // bug report rules (no document IDs / script labels, title format, short 発生内容, retest TICKET = bug_1 title): warn only;
+    // the AI rewrite after the run fixes the texts, then scripts/check-bug-reports.js --testcase <file> must be clean
+    if ((this.bugs || []).length) {
+      try {
+        const chk = require('../scripts/check-bug-reports');
+        const res = this.bugs.filter((b) => b.txt && fs.existsSync(b.txt)).map((b) => chk.check(b.txt, { latest: null }));
+        const bad = res.filter((x) => x.errors.length || x.warnings.length);
+        if (bad.length) console.log(`✍️  Bug texts to rewrite before logging (${bad.length}): ${bad.map((x) => `${path.basename(x.file)} — ${(([...x.errors, ...x.warnings][0]).split(' → ')[0]).slice(0, 80)}`).join(' | ')} → rewrite, then node scripts/check-bug-reports.js --testcase <file>`);
+      } catch (e) { console.log(`   ⚠️  bug text check skipped: ${shortError(e)}`); }
+    }
     if (fixedList.length) console.log(`🔀 Bug → fixed (evidence of both runs kept): ${fixedList.map((c) => c.id).join(', ')} → report/bug_vs_fixed.md`);
     if (this.scriptFixNeeded.length) console.log(`🛠️  SCRIPT FIX NEEDED (not a test result): ${this.scriptFixNeeded.join(', ')} → fix the script, then run again with createRun({ resume: '${path.basename(this.dir)}', redo: ${JSON.stringify(this.scriptFixNeeded)} })`);
     if ((this.staleBugReports || []).length) console.log(`⚠️  Bug report(s) written with the broken script (marked invalid; list them with scripts/bug-cleanup.js and delete only after the user says yes): ${this.staleBugReports.join(', ')}`);

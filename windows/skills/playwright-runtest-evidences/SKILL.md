@@ -507,33 +507,30 @@ A testcase that FAILs once is stopped and gets a bug report right away (no autom
 
 ```text
 <testcase folder>/bug/case_03_TC_ID/bug_1/              first FAIL
+                                  bug_1/retest_checklist.md   points to verify again ([FE] / [API] …, ← NG) — for QC, not posted
                                   bug_2_retest/       a retest that still FAILs (bug_3_retest, bug_4_retest …)
      bug_TC_ID.txt   TITLE + DESCRIPTION (Backlog Markdown, JA - EN headings) + ATTACHMENTS list
      TC_ID_*         the evidence that led to the bug: screenshots, video, API / DB / AWS evidence, logs, queries.txt
 ```
 
-- Title: `[BUG][<function>][<platform>] <summary>` — platform `PC - <browser> - <Windows|macOS>`, or the failing
+- Title: `[Bug][<screen>][<function>][<platform>] <summary>` — screen = where the bug shows, function = what is broken (no spec IDs such as SCR- / MSG- / CHG- / API-: the developer has no spec to look them up); platform `PC - <Windows|macOS> - <browser>`, or the failing
   devices `Android/ iOS` (mobile / tablet). 再現率 is always `100% (3/3)`; 前提条件 only `DEV` / `STG` / `LOCAL`
   (from `createRun({ environment })`, else guessed from baseURL); 再現環境 = browser + version + OS (PC) or device + OS
   version + browser (mobile / tablet), one line per failing device.
-- Give the function and an English summary when you know them: `run.case(id, fn, { bug: { function: 'Outbrain Tag
+- Give the screen, the function and an English summary when you know them: `run.case(id, fn, { bug: { screen: 'News list', function: 'Outbrain Tag
   Deletion' } })` or `tc.bug({ function, summary })`. Function otherwise comes from a Function / Screen / 機能 / 画面
   column, else the title.
 - **After the run, open every bug txt** (Read it, its FAIL screenshot and the API / DB / AWS evidence) and rewrite the
   generated text — **English, grammatically correct, short but clear**, so a developer sees at once where the bug is:
   - TITLE summary: one sentence of what is wrong (e.g. "The API is still sending requests to outbrain when deleting all
     cookies and clearing the browser cache").
-  - 発生内容: keep `**Occurred in: <UI | API | DB | AWS | Email>** (<page URL / METHOD endpoint / table / service>)`
-    `— at step N of 手順 - Procedure (<action>)` (fix it if the detection is wrong), then what happens, `Expected:` /
-    and `Please check:` = where the developer should look (no `Actual:` line — Occurred in + the summary say it) (screen / API response / saved data / Lambda /
-    Batch / log…).
+  - 発生内容: **short — a reader must get the problem at once** (user rule): keep `**Occurred in: <UI | API | DB | AWS | Email>** (<page URL / METHOD endpoint / table / service>) — step N of 手順 - Procedure` (fix it if the detection is wrong), then **one sentence** of what is wrong. No `Expected:` line (期待結果 below already says it). No lists of what else the screen shows, no reasons, no `Actual:` line; `Please check:` only when the place to look is not obvious.
   - 手順: the steps to reproduce; the step where the bug shows is marked `← ★Issue occurs at this step★`, then the
     `※事象発生※ ★Issue occurs★` line.
-  - 期待結果: how it must work **after the fix**, as a normal-behaviour sentence a reader understands without the
-    testcase (e.g. "After the fix: when all cookies are deleted and the cache is cleared, no request is sent to Outbrain."),
-    then the **Check when retesting** list — every point to verify
-    again by hand, one line each, tagged `[FE]` / `[API]` / `[DB]` / `[AWS]` / `[Email]` (e.g.
-    `- [DB] news table has the record "VL Test Spring campaign" with status = published`). The failed point is marked `← NG`.
+  - 期待結果: one normal-behaviour sentence, **expected result first, then the trigger** ("<what is shown / happens>, when
+    <user action>."), no "After the fix:" prefix, readable without the testcase (e.g. "No request is sent to Outbrain,
+    when all cookies are deleted and the cache is cleared."),
+    and nothing else. The **retest checklist** (every point to verify again, one line each, tagged `[FE]` / `[API]` / `[DB]` / `[AWS]` / `[Email]`, failed point marked `← NG`) is **not part of the ticket** (user rule: too long for Backlog): the run writes it to `retest_checklist.md` and `bug.json` `retestChecks` in the bug folder — use it when retesting.
   - Keep every heading, image line and the format. Do not touch other attempts.
 - **Retest still FAIL (`bug_2_retest`, `bug_3_retest` …) = no new ticket.** Its txt is a **comment for the ticket logged at
   bug_1** (the TICKET line shows that title), short — only that the bug is still there + the evidence, not a ticket:
@@ -543,6 +540,29 @@ A testcase that FAILs once is stopped and gets a bug report right away (no autom
   Rewrite it in clear English the same way. `bug.json` in each attempt keeps title / reason for the next retest.
 - Images are `![image][file]`: the user attaches the files with the same names and Backlog shows them. Videos are
   attachments (Backlog does not play them inline). Passwords / tokens / keys are masked in the text.
+- **No document IDs anywhere in the ticket / comment** (developers read it without the spec): no spec / document codes
+  (`SCR-…`, `MSG-…`, `CHG-…`, `API-…`, `OQ-…`, `PRD F-…`, field numbers such as `No.9` / `#15a`, "per CHG-x", "see spec §3.5"),
+  no internal script labels / placeholders (`D1`, `LG1`, `{RUN}`) and no testcase IDs (only in attachment file names; the
+  txt keeps the testcase in an `INTERNAL` block below ATTACHMENTS that is not copied). Write the screen name (+ URL), the
+  field / button label, the **full message text** in quotes, `METHOD /path`, and the real record (the code of that run,
+  from its evidence; unknown → "the newly created test record"). Only exception: a value the API really returned / sent
+  (e.g. a rule code in a 422 body) may stay in quotes, explained in words next to it. The generator removes the common
+  ID forms outside quotes; the prefixes above are **examples** — use the project's own document codes (`--ids`).
+- **発生内容 = 2 lines** (a 3rd `Please check:` only when the place to look is not obvious): `**Occurred in: …** (…) — step N of
+  手順 - Procedure` / ONE sentence of what is wrong, then the platform line + screenshot. No `Expected:` line (user rule
+  2026-12-30: 期待結果 says it). A doubt for the tester (possible false positive, data to double-check) may go on one
+  extra line `Note for QC: …` — the user deletes it before logging (check-bug-reports warns while it is there). No lists of
+  what is shown correctly, no section names, no reasons, no notes about other testcases, no copied expected block.
+  Several real problems in one bug → one compact sentence naming all of them (never drop or add one).
+  対象ページ・機能 = screen (+ function) + URL. Title summary = one sentence as the user sees it (no "Not as expected",
+  no "(actual: …)").
+- **Before handing bugs to the user** run `node scripts/check-bug-reports.js --testcase <testcase file>` (also run in short
+  form at the end of every run). It must end with 0 errors: IDs / labels / testcase IDs in the text, title format, title
+  still the generated text (warning until rewritten), no retest checklist in the ticket, 期待結果 without step wording / copied expected block, `bug.json` `title` = txt TITLE (update both together), retest
+  TICKET = the bug_1 title (rewrite bug_1 → update the TICKET lines), images in the folder and in ATTACHMENTS. Its
+  warnings: 発生内容 too long, ID inside quotes, **case no longer NG in the latest run** (fixed since → do not log it),
+  bug marked invalid. Possible false positives (script / tool problem, test data taken as "untranslated text", API called
+  without the app's language header…) → tell the user, never present them as product bugs.
 - `createRun({ bugReports: false })` turns it off.
 
 ### 5k. Email / notification — only when the testcase expects an email
@@ -613,6 +633,7 @@ Lessons from day-to-day use on a customer project. They come before convenience:
 | **Concurrency "first operation wins"**: two tabs of the same browser | `const b = await tc.openPage(listUrl)` (new tab, same login) + `ev.onPage(b)`: tab A deletes first, tab B on its stale row gets the conflict message |
 | **Results in the testcase file itself** (company template) | `createRun({ writeBack: { pic: 'Name', dateFormat: 'mm/dd/yyyy' } })` or `node scripts/fill-results.js --file <xlsx> --auto --pic <name>`: first run → Result / Date / PIC; later runs → Re-test result / Re-test date / PIC only (NG→OK / NG→NG); the first result is never changed; latest run by time wins; Ticket No left for the user; copy in `_old/testcase/` first; a run is never written twice. Close the file in Excel first |
 | **Static step check before every run** (after every testcase or script edit) | `node scripts/check-script-steps.js <testcase> <script.js>` — step numbers of the script vs the testcase, cases missing, cases blocked / skipped. Helpers that number steps themselves: `// @steps 3-7` in the case block |
+| **Bug report text** (title, 発生内容, IDs) | 5j: `[Bug][screen][function][device - OS - browser] summary`, no document IDs / script labels / testcase IDs, 発生内容 2 lines (no Expected:), 期待結果 "<result>, when <user action>."; `scripts/check-bug-reports.js` clean before handing over |
 | **Bug folder from a script error** (false NG) | marked `"invalid": true` in `bug.json` automatically after a script-fix redo (or `scripts/bug-cleanup.js --mark <folder>`). `scripts/bug-cleanup.js --testcase <file>` lists them; delete only after the user says yes (`--delete --yes`) |
 | **Video starts on a page, not white** | automatic: a small "Opening <app>…" page is shown before the first navigation when video is on (`createRun({ appName })`, `loadingPage: false` turns it off) |
 | **Speed** | `--speed 1.25` / `createRun({ speed: 1.25 })` divides cosmetic waits and highlight time; video plays at 1×. Meaningful waits are never shortened: `ev.wait(120000, { real: true, why: 'Last Updated must change' })` |
@@ -931,9 +952,9 @@ Testcases not run (CNT / Q&A / Retest / BLOCKED from the status) and pre-blocked
 `db` (default DB connection name for `ev.sql`), `aws: { profile, region }` (defaults for `ev.aws`), `overlayMs` (how long API/DB/AWS evidence stays on screen in the video, default 1500; 0 = no overlay).
 To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'msedge'`, or `executablePath`).
 
-`run.case(id, async (tc) => …, { video, contextOptions, highlightMs, bug: { function, summary }, devices, orientations, changesData, retries })` · `run.skip(id, reason)` · `run.block(id, reason)` · `run.finish()`
+`run.case(id, async (tc) => …, { video, contextOptions, highlightMs, bug: { screen, function, summary }, devices, orientations, changesData, retries })` · `run.skip(id, reason)` · `run.block(id, reason)` · `run.finish()`
 
-`tc.page`, `tc.context`, `tc.dir`, `tc.device`, `tc.lang`, `tc.runToken`, `tc.code(suffix)`, `tc.runCodePattern(suffix)`, `tc.t({ ja, en, vi })`, `ev.switchLanguage(fn, { verify })` · `tc.step(no | { no, action, expected }, async (ev) => …)` · `tc.note(text)` · `tc.bug({ function, summary, platform })`
+`tc.page`, `tc.context`, `tc.dir`, `tc.device`, `tc.lang`, `tc.runToken`, `tc.code(suffix)`, `tc.runCodePattern(suffix)`, `tc.t({ ja, en, vi })`, `ev.switchLanguage(fn, { verify })` · `tc.step(no | { no, action, expected }, async (ev) => …)` · `tc.note(text)` · `tc.bug({ screen, function, summary, platform })`
 
 `ev` (inside a step):
 

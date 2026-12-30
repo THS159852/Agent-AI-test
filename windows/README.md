@@ -89,7 +89,7 @@ the skill analyses, runs, checks every expected result, takes evidence, writes r
 | **Secrets** | Passwords, tokens and keys on screen are masked in screenshots and videos |
 | **Evidence** | Highlighted screenshot per step, API / DB / AWS / email evidence images, one video per testcase, `evidence-report.md` |
 | **Statuses** | **OK**, **NG** (has a bug), **BLOCKED**, **CNT** (not tested), **Q&A** (waiting for PM / customer), **Retest** (bug waiting for the fix) — per testcase and per step |
-| **Bug report** | Every NG testcase gets `bug/case_XX_ID/bug_1/`: Backlog-ready text in English (title `[BUG][Function][Platform] …`, where it occurred: UI / API / DB / AWS / Email, steps with the failing step marked, expected result after the fix, retest checklist) + its evidence. A retest that still fails → `bug_2_retest/` … with a short comment for the same ticket |
+| **Bug report** | Every NG testcase gets `bug/case_XX_ID/bug_1/`: Backlog-ready text in English (title `[Bug][Screen][Function][Platform] …`, no document IDs, where it occurred: UI / API / DB / AWS / Email, steps with the failing step marked, expected result after the fix) + its evidence + `retest_checklist.md` (for QC, not in the ticket); `scripts/check-bug-reports.js` checks the texts. A retest that still fails → `bug_2_retest/` … with a short comment for the same ticket |
 | **Retest / resume** | Retest only the NG testcases; continue an interrupted run in the same folder |
 | **Compare** | With the previous run: new NG, fixed, still NG, screens that changed (visual diff) |
 | **Reports** | `index.html` (filters, thumbnails, videos), `summary.md`, `results.json`, `evidence.xlsx` (one sheet per testcase with images), testcase results exported in the input format, testcase update suggestions |
@@ -102,7 +102,7 @@ the skill analyses, runs, checks every expected result, takes evidence, writes r
 | **Orientation** | Portrait and landscape (or only one) |
 | **Per device** | Own screen size, pixel ratio, touch, mobile user agent, own video and evidence sub-folder |
 | **Everything else** | Same as playwright-runtest-evidences: testcase formats, checks (UI / API / DB / AWS / email), statuses, reports |
-| **Bug report** | Lists the failing devices with OS versions, e.g. `[BUG][Navigation][Android/ iOS] …`, with an image per device |
+| **Bug report** | Lists the failing devices with OS versions, e.g. `[Bug][Home][Navigation][Android/ iOS] …`, with an image per device |
 | **Limits** | Device emulation in Chrome / Edge: not real Safari, not real-device performance, no on-screen keyboard or OS dialogs. Native apps are not supported (reported BLOCKED) |
 
 ### How to ask

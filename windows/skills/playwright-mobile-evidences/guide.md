@@ -23,7 +23,7 @@ Mỗi thiết bị chạy cả **dọc** và **ngang**. Muốn máy khác (iPhon
 
 - Evidence: `evidences/case_XX_<ID>/<thiết bị>_<hướng>/` (ảnh + video riêng từng máy).
 - Case FAIL nếu bất kỳ máy nào FAIL. Report có bảng thiết bị (OS, browser, hướng, kết quả).
-- Bug Backlog: title `[BUG][<chức năng>][Android/ iOS] …` (chỉ nền tảng bị lỗi), 発生内容 có ảnh từng máy lỗi,
+- Bug Backlog: title `[Bug][<màn hình>][<chức năng>][Android/ iOS] …` (không ghi mã SCR- / MSG-…, 発生内容 3 dòng, chạy `check-bug-reports.js`) (chỉ nền tảng bị lỗi), 発生内容 có ảnh từng máy lỗi,
   再現環境 ghi `<thiết bị> - <OS version> - <browser> (<hướng>)`.
 
 ## Giới hạn

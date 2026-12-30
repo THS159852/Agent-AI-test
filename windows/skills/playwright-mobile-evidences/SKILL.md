@@ -59,7 +59,7 @@ await run.finish();
   (`[iPhone 15 (iOS 17.5) - portrait] …`); `evidence-report.md` has a **Devices** table (device, OS, browser, orientation,
   status, reason).
 - Evidence: `evidences/case_XX_<ID>/<device>_<orientation>/` (`pixel-7_portrait/step_01.png`, its video …).
-- **Bug report** (FAIL): one bug per testcase listing the failing devices — title `[BUG][<function>][Android/ iOS] …`
+- **Bug report** (FAIL): one bug per testcase listing the failing devices — title `[Bug][<screen>][<function>][Android/ iOS] …` (same text rules as playwright-runtest-evidences 5j: no document IDs, 発生内容 3 lines, `scripts/check-bug-reports.js` clean)
   (only the platforms that failed), 発生内容 with one bold label + screenshot per failing device, 再現環境 one line per
   failing device: `<device> - <OS version> - <browser> (<orientation>)`. Folders `bug/case_XX_<ID>/bug_1`,
   `bug_2_retest` … as in playwright-runtest-evidences 5j — rewrite the summary after the run the same way.

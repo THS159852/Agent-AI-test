@@ -355,15 +355,31 @@ Case fail 1 lần là dừng và ghi bug ngay, vào folder `bug` nằm cạnh fi
 
 ```text
 Testcases/bug/case_03_TC1897_003/
-├── bug_1/                 ← lần đầu fail
+├── bug_1/                 ← lần đầu fail (+ retest_checklist.md: các điểm cần check lại khi retest — chỉ cho QC, không đưa lên Backlog)
 ├── bug_2_retest/          ← retest lần 2 vẫn fail (bug_3_retest, bug_4_retest…)
 │   ├── bug_TC1897_003.txt ← TITLE + nội dung để copy-paste + danh sách file đính kèm
 │   └── TC1897_003_*       ← ảnh, video, log, DB, API dẫn tới bug
 ```
 
-- Title: `[BUG][<chức năng>][<nền tảng>] <mô tả>`. Nền tảng PC: `PC - Chrome - Windows`; Mobile/Tablet: `Android/ iOS`.
-- Nội dung theo mẫu Backlog (概要, 発生日時, 対象ページ・機能, 発生内容, 再現率 `100% (3/3)`, 前提条件 DEV/STG/LOCAL,
-  手順, 期待結果, テストケース, 再現環境 có version browser + OS, hoặc thiết bị + OS version).
+- Title: `[Bug][<màn hình>][<chức năng>][<nền tảng>] <mô tả>` (không ghi mã SCR- / MSG- / CHG- / API-). Nền tảng PC: `PC - Windows - Chrome`; Mobile/Tablet: `Android/ iOS`.
+- Nội dung theo mẫu Backlog (概要, 発生日時, 対象ページ・機能 = màn hình + URL, 発生内容, 再現率 `100% (3/3)`, 前提条件 DEV/STG/LOCAL,
+  手順, 期待結果, 再現環境 có version browser + OS, hoặc thiết bị + OS version).
+- **Không ghi mã tài liệu** trong ticket / comment (SCR-, MSG-, CHG-, API-, OQ-, số thứ tự field…), không ghi nhãn nội bộ của
+  script (D1, LG1, {RUN}) và mã testcase (chỉ nằm trong tên file ảnh; mã testcase nằm ở khối INTERNAL cuối file, không copy).
+  Thay bằng tên màn hình, nhãn field / nút, nguyên văn message trong ngoặc kép, `METHOD /path`, mã record thật của lần chạy.
+  Ngoại lệ: giá trị API thật sự trả về thì để trong ngoặc kép và giải thích bằng lời. Các mã trên chỉ là ví dụ — dùng mã
+  tài liệu của dự án (`--ids`).
+- **発生内容 = 2 dòng**: Occurred in … step N / một câu cái gì sai; rồi dòng nền tảng + ảnh. Không có dòng `Expected:`
+  (期待結果 bên dưới đã nói). `Please check:` chỉ thêm khi chỗ cần xem không rõ. Điều AI còn nghi ngờ (có thể false
+  positive, dữ liệu cần kiểm lại) ghi 1 dòng `Note for QC: …` — **xoá dòng này trước khi log** lên Backlog.
+- **期待結果** chỉ một câu: **kết quả đúng trước, thao tác sau** — `<cái gì hiện ra / xảy ra>, when <thao tác của user>.`
+  (vd. `"Deleted." is shown and the row disappears, when [Delete] is clicked and confirmed.`). Không ghi "After the fix:",
+  không mở đầu bằng "When …,", không chép khối expected của testcase, không ghi "at step N". Câu tự sinh chỉ có phần kết quả —
+  AI viết lại sau lần chạy phải thêm ", when …". Danh sách check khi retest ([FE] / [API] …, ← NG) **không nằm trong ticket** mà ở
+  `retest_checklist.md` + `bug.json` `retestChecks` trong folder bug — đọc nó trước mỗi lần retest bug đó.
+- Viết lại xong thì chạy `node scripts/check-bug-reports.js --testcase <file testcase>` — phải 0 lỗi (title đúng mẫu, không mã ID,
+  `bug.json` cùng title, TICKET của retest = title bug_1, ảnh có trong folder + ATTACHMENTS). Cảnh báo "đã PASS ở lần chạy
+  mới nhất" = bug đã được fix → không log. Nghi ngờ do script / tool (false positive) thì báo user, không coi là bug.
 - Dán title và nội dung lên Backlog, kéo thả các file trong folder vào phần đính kèm → ảnh hiện ngay trong mô tả.
 - Retest vẫn còn bug (`bug_2_retest`, `bug_3_retest`…) → **không tạo ticket mới**: file .txt là **comment** cho ticket đã log
   lần đầu (dòng TICKET ghi title của ticket đó), theo mẫu `Hi {dev}-san,` / nội dung / evidence / `Thank you,`.
