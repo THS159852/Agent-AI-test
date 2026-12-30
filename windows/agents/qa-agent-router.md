@@ -68,6 +68,7 @@ If a Backlog key or URL is present, read the ticket before routing.
 | **Install the whole QA kit into another project** (`/qa-kit-inherit`) | **qa-kit-inherit** | `skills/qa-kit-inherit/SKILL.md` |
 | **Update a project that inherited the QA kit** (`/qa-kit-update`) | **qa-kit-update** | `skills/qa-kit-update/SKILL.md` |
 | **Dev pushed code (user pulled) or project docs / Backlog changed — which testcases are affected; works without a repo** (`/qa-change-tracker`) | **qa-change-tracker** | `skills/qa-change-tracker/SKILL.md` |
+| **Sync the specs (Box / Drive / SharePoint / wiki / tracker / chat / Q&A sheet) into the QA docs — before → after, impacts, new baseline** (`/spec-sync`, only on the user's command) | **spec-sync** | `skills/spec-sync/SKILL.md` |
 
 ### Multi-skill chains (when user asks for a full pack)
 

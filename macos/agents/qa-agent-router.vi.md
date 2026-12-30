@@ -55,6 +55,7 @@ User nhập yêu cầu → QA Agent Router → Skill phù hợp → Kết quả
 | **Kế thừa toàn bộ bộ QA vào project khác** (`/qa-kit-inherit`) | **`qa-kit-inherit`** |
 | **Cập nhật project đã kế thừa bộ QA** (`/qa-kit-update`) | **`qa-kit-update`** |
 | **Dev đẩy code mới (bạn đã pull) hoặc tài liệu / Backlog thay đổi — testcase nào bị ảnh hưởng; không có repo vẫn chạy** (`/qa-change-tracker`) | **`qa-change-tracker`** |
+| **Đồng bộ spec (Box / Drive / SharePoint / wiki / tracker / chat / file Q&A) vào tài liệu QA — trước → sau, testcase bị ảnh hưởng, baseline mới** (`/spec-sync`, chỉ chạy khi bạn gõ lệnh) | **`spec-sync`** |
 
 ## Ví dụ prompt
 

@@ -14,6 +14,7 @@ User request → qa-agent-router (Agent) → skills/<name>/SKILL.md → Output
 | **Orchestrator** | Main-session agent: plans the request, splits it into tasks, runs them with skills in parallel sub-agents, cross-checks, merges one answer — start with `claude --agent qa-orchestrator` | `agents/qa-orchestrator.md` |
 | **QA kit** | `/qa-kit-inherit`: copy every agent, skill, rule, doc and MCP entry of this repo into another project (Windows / macOS). `/qa-kit-update`: bring that project up to date later (keeps your edits, deletes nothing) | `skills/qa-kit-inherit`, `skills/qa-kit-update` |
 | **Change tracker** | `/qa-change-tracker`: after you pull the product repo by hand, lists each dev commit (FE / BE scope, labels, code on hover) with the testcases it affects, per phase — claude.ai artifact (shared account) or local web. Reads the local repo only | `skills/qa-change-tracker` |
+| **Spec sync** | `/spec-sync`: compares the project's spec sources (Box / Google Drive / SharePoint, wiki, issue tracker, chat signal, Q&A sheet, docs in git) with the last sync, downloads only what changed, before → after per change, updates only the affected sections of the QA docs, scans the Q&A sheet, lists the testcases / scripts affected (asks before changing them), saves a new baseline. Project values in `.claude/spec-sync.json` | `skills/spec-sync` |
 | **Skill** | Do the work (testcase, plan, estimate, ...) | `skills/<name>/SKILL.md` |
 | **Guide** | Human docs (EN + VI)                 | `skills/<name>/GUIDE.md`, `GUIDE.vi.md` |
 

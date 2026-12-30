@@ -1,0 +1,20 @@
+{
+  "_readme": "Project file of the spec-sync skill. Real values of THIS project only. Never put tokens, cookies or passwords here. Remove the sources this project does not have. See skills/spec-sync/GUIDE.md.",
+  "project": "<PROJECT_KEY>",
+  "reportLanguage": "en",
+  "sources": [
+    { "name": "docs", "kind": "web-folder", "tool": "<box|gdrive|sharepoint|dropbox>", "url": "<FOLDER_URL>", "rootId": "<ROOT_FOLDER_ID>", "root": "<ROOT_FOLDER_NAME>",
+      "languages": ["<en>", "<ja>"], "skip": [".gsheet", ".py", ".DS_Store"], "channelCovers": "<regex of the paths the chat bot reports, e.g. one language folder>" },
+    { "name": "chat", "kind": "chat", "tool": "<slack|teams|gchat>", "channel": "<CHANNEL_NAME>", "channelId": "<CHANNEL_ID>",
+      "botName": "<BOT_DISPLAY_NAME>", "ignore": "download(ed)? to local|\\bSYNC\\b" },
+    { "name": "tracker", "kind": "tracker", "tool": "<backlog|jira|github>", "project": "<TRACKER_PROJECT_KEY>", "mcp": "<MCP_SERVER_NAME>" },
+    { "name": "qa", "kind": "qa-sheet", "in": "docs", "path": "<PATH_OF_THE_QA_XLSX_IN_THE_DOCS_TREE>", "sheet": "<SHEET_NAME>",
+      "columns": { "id": "<No>", "question": ["<Question>", "<質問>"], "answer": ["<Answer>", "<回答>"], "status": "<Status>" } }
+  ],
+  "state": ".spec-sync",
+  "reports": "documents/updates",
+  "qaDocs": { "dir": "documents", "include": "\\.md$",
+    "map": { "<source file pattern, e.g. change_log>": "<QA reference doc / section it updates>" } },
+  "idPatterns": ["<regex of this project's document IDs, e.g. \\b(?:SCR|MSG|CHG)-\\d+\\b>"],
+  "historyDoc": "<QA doc whose history table gets one line per sync, e.g. documents/project_doc.md>"
+}
