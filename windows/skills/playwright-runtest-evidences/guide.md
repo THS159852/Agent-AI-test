@@ -449,7 +449,8 @@ Testcases/bug/case_03_TC1897_003/
   bạn đồng ý.
 - **Message và data test lấy từ dự án, không tự bịa.** Mọi message, body giả lập, nhãn, giá trị: tìm trong tài liệu
   trước (change log, định nghĩa màn hình / message, API design, requirement, quyết định trên tracker), rồi tới code
-  (file i18n / message, error handler, constant). Ghi nguồn vào Note và `{ source }`. Tài liệu và code khác nhau → theo
+  (file i18n / message, error handler, constant). Ghi nguồn vào `{ source }` của lần chạy (tài liệu + mục, hoặc đường dẫn file); trong Note của testcase thì viết
+  bằng chữ dễ đọc, không mã, không tên file (ví dụ "API design, mục mã lỗi"). Tài liệu và code khác nhau → theo
   tài liệu, chỗ khác nhau là một phát hiện. Không tìm thấy → **Blocked – open question**. Giả lỗi mà không có `source` → case BLOCKED.
 - **Thao tác DevTools là một bước riêng, có evidence riêng** (giả lỗi server, chặn request, offline, mất response, đổi
   header / cookie / storage): `ev.simulate({ mode, match, status, body, source }, () => ev.click(...))` → ảnh gồm 1. thiết

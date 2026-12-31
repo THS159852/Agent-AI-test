@@ -662,7 +662,8 @@ testcase uses, checks or **simulates** (mock body, placeholder text, test value)
 | — | Found nowhere → **Blocked – open question** with the sources checked. Never guess |
 
 - Search the docs first, then the code, before writing a mock body, a placeholder or a test value.
-- Write the source in the testcase Note and in `{ source }` (document + section, or file path). When the docs give only part
+- Write the source in `{ source }` of the run (document + section, or file path) and in the testcase Note as readable
+  text without codes or file names (testcase-generator rule: "the API design, section on error codes"). When the docs give only part
   (the code but not the text), take the rest from the code and say so ("500 body = API design §5 (code) + <messages file> (text)").
 - Docs and code differ → the docs win; the difference is a finding (bug or open question).
 - ✗ `{"error":{"message":"Something bad happened"}}` (invented) — evidence built on invented text cannot be compared with

@@ -302,8 +302,9 @@ Note column: `+ Run order: n/N (execution order of the main suite; differs from 
 - **Messages and values come from the project, never invented.** Every message, error body, label or value a case uses,
   checks or **simulates**: docs / specs first (change log, screen and message definitions, API design, requirements,
   tracker decisions), then source code (i18n / message files, error handlers, constants). Write the source in the Note
-  (document + section, or file path); when the docs give only part (code but not text), take the rest from the code and
-  say so. Docs and code differ → docs win, the difference is a finding. Found nowhere → **Blocked – open question** with
+  as **readable text, no codes or file names** (rule above): `500 body: error code from the API design, section on error
+  codes; text from the frontend's English message file`. The exact path / section goes only in the run evidence
+  (`{ source }` of `ev.simulate`). When the docs give only part (code but not text), take the rest from the code and say so. Docs and code differ → docs win, the difference is a finding. Found nowhere → **Blocked – open question** with
   the sources checked (yellow row + Open questions sheet). Never `{"message": "Something bad happened"}`.
 - **A DevTools action is a numbered step** (simulated server error, blocked request, offline, response lost after the
   request reached the server, changed headers / cookies / storage), with its evidence in the Expected of that step:
@@ -373,7 +374,7 @@ Every deliverable must pass:
 - [ ] On-screen texts identical to the source text (EN / JA), never translated or paraphrased
 - [ ] Every case that changes / deletes data creates its own `<PREFIX>-{RUN}-…` record; every shared record names
       its producer case; preconditions say who creates what and how, plus the execution order
-- [ ] Every message / value / mock body has a source (docs first, then code) in the Note; no invented text
+- [ ] Every message / value / mock body has a source (docs first, then code) in the Note, as readable text (no codes / file names); no invented text
 - [ ] Each DevTools action is its own numbered step with evidence (set-up + real request + what the app received + screen)
 - [ ] Tag cases compare meaningful parts (src, IDs, config, placement, once), not formatting
 - [ ] Yellow rows ↔ `+ Yellow (pending)` Note lines match one to one; "Open questions" sheet lists them

@@ -78,7 +78,7 @@ Check each test case against generator + global rules:
 | Yellow fill without a `+ Yellow (pending)` Note line, or a Note line without the fill | Consistency – Minor |
 | Expected result based on a closed / superseded change ID | Accuracy – **Major** |
 | Column header / label judged against the UI instead of the spec | Accuracy – **Major** (the spec wins; a UI difference is a defect) |
-| A message, mock / simulated body or test value with no source in the Note (docs first, then code), or text found in neither (invented) | Accuracy – **Major** (must be Blocked – open question, never guessed) |
+| A message, mock / simulated body or test value with no source in the Note (docs first, then code; written as readable text, no codes / file names), or text found in neither (invented) | Accuracy – **Major** (must be Blocked – open question, never guessed) |
 | A DevTools action (simulated server error, blocked request, offline, lost response, changed headers / cookies / storage) hidden inside another step or without evidence of set-up + real request + what the app received | Testability – **Major** |
 | A script / GA / GTM / pixel tag case that judges formatting (attribute order, quotes, nonce, injected loader) instead of the meaningful parts (src, IDs, config, placement, loaded once) | Accuracy – **Major** (false bug) |
 
