@@ -93,6 +93,7 @@ for (const r of [...reported.values()].sort((x, y) => x.at - y.at)) {
   else if (!baseline) { state = 'No baseline to compare'; ok = null; }
   else if (!f) { state = 'Not in the baseline — run the document sync'; ok = false; }
   else if (fDate && fDate >= r.at - tol) { state = 'Synced'; ok = true; }
+  else if (taken && r.at <= taken) { state = 'Synced (bot reported before the last sync — late report; the sync compared the source after it)'; ok = true; }
   else if (taken && r.at > taken) { state = 'Reported after the last sync — not in the tracker yet (the document sync confirms it on the source; the bot can report late)'; ok = false; }
   else { state = 'Baseline older than the bot report — check'; ok = false; }
   rows.push({ path: r.path, types: r.types.join('/'), reportedAt: fmt(r.at), baselineDate: fmt(fDate), state, ok });
