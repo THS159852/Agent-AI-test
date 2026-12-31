@@ -11,6 +11,13 @@ Type `/qa-change-tracker` after you pulled the product repo by hand, or when the
   each added / changed / removed file is a row; the AI maps every changed statement to testcases / drafts or says why not.
 - **Backlog link** → the ticket + all comments + the Backlog links named in them. **Slack link** → the message + thread.
   No Backlog / Slack → any other claude.ai connector, or screenshots of the content sent into the project.
+- **Doc-watch check** (when the project has a change-detector bot channel, e.g. Slack "Box Watch"): every run reads the
+  channel (read only) and compares the files the bot reported with what the last document sync (`/spec-sync`) took in.
+  MATCH → one line, continue. MISMATCH → a table in `_change_tracker_site/doc_watch.md` + a history line, and you are
+  told to run `/spec-sync` (you log in) and then the tracker again; the tracker never runs the sync itself and says the
+  documents are behind. Set up once: `docWatch` in `_change_tracker_site/tracker.config.json` (channel, bot name, path
+  root, baseline = the spec-sync manifest, files the bot covers); the tracker asks the first time. No chat connector →
+  "doc-watch: not read".
 
 - Reads the new commits of the **local** repo only (never pushes, commits, pulls or fetches; no GitHub API).
 - One row per dev commit: ID (UPD-001…), time ddmmyy-hh:mm:ss, scope FE / BE / AWS from the real files (warning when the

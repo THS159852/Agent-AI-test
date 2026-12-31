@@ -11,6 +11,13 @@ Pull tay repo sản phẩm xong, hoặc khi tài liệu dự án được cập 
   sửa, mỗi file thêm / sửa / xoá là một dòng; AI tách từng ý và gán vào testcase / draft hoặc ghi rõ lý do không ảnh hưởng.
 - **Link Backlog** → đọc ticket + mọi comment + các link Backlog nhắc trong đó. **Link Slack** → đọc tin nhắn + thread.
   Không có Backlog / Slack thì dùng connector khác của claude.ai, hoặc chụp ảnh nội dung gửi vào.
+- **Kiểm tra doc-watch** (khi dự án có kênh bot báo thay đổi tài liệu, ví dụ Slack "Box Watch"): mỗi lần chạy, tracker
+  đọc kênh (chỉ đọc) và so các file bot báo với những gì lần đồng bộ tài liệu gần nhất (`/spec-sync`) đã lấy về.
+  Khớp (MATCH) → báo 1 dòng rồi chạy tiếp. Không khớp (MISMATCH) → bảng trong `_change_tracker_site/doc_watch.md` + 1
+  dòng lịch sử, và nhắc bạn chạy `/spec-sync` (bạn tự đăng nhập) rồi chạy lại tracker; tracker không tự chạy sync,
+  vẫn làm tiếp với tài liệu đang có trên máy và ghi rõ là tài liệu đang cũ. Cài một lần: `docWatch` trong
+  `_change_tracker_site/tracker.config.json` (kênh, tên bot, gốc đường dẫn, baseline = manifest của spec-sync, các file
+  bot theo dõi); lần đầu tracker sẽ hỏi. Không có connector chat → ghi "doc-watch: chưa đọc".
 
 - Chỉ đọc commit mới của repo **local** (không bao giờ push / commit / pull / fetch, không gọi GitHub API).
 - Mỗi commit của dev là một dòng: ID (UPD-001…), thời gian ddmmyy-hh:mm:ss, phạm vi FE / BE / AWS theo file thật (có

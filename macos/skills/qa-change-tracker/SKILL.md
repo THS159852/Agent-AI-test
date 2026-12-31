@@ -62,6 +62,20 @@ change, then types this command. Reply in the user's language.
    messages; every "deployed — OK · <sha> [time]" is a deployed commit. A sha missing from the local repo
    (`git -C <repo> cat-file -e <sha>^{commit}`) → tell the user DEV has code they have not pulled (do not pull).
    Pass the found ones as `--deployed sha@ddmmyy-hh:mm:ss,…` (time from the message, as ddmmyy-hh:mm:ss).
+2b. **Doc-watch check (every run when the config has `docWatch`, read only).** A change-detector bot channel (e.g. Slack
+   "Box Watch") reports the spec files changed on the document source. Compare it with what the document sync really
+   took in, so the tracker never works on stale documents:
+   `node <this skill dir>/scripts/doc-watch.js --test <root> --hint` → read the channel from `oldest` with the chat
+   connector (all pages), save the messages in the scratchpad (JSON array of `{ ts | time, text }` or the raw text) →
+   `node <this skill dir>/scripts/doc-watch.js --test <root> --in <file>` → `_change_tracker_site/doc_watch.md`.
+   - **MATCH** → one line to the user, continue.
+   - **MISMATCH** (bot reported files after the last sync, or the sync took in files the bot covers but did not report)
+     → show the table, add its `historyLine` to the tracker (`tracker-apply.js` `"history"`) and tell the user: run the
+     document sync (`/spec-sync`, the user logs in) and then this command again. Never run the sync yourself; continue
+     the update with the code / documents already on the machine, and say the documents are behind.
+   - No `docWatch` in the config and the project has such a channel (spec-sync `chat` source, or the user names it)
+     → ask once and add it (`slack`, `name`, `bot`, `pathRoot`, `baseline` = the sync's manifest, `lastChanges`,
+     `covers`, `ignore` — header of the script). No chat connector → say "doc-watch: not read (no connector)".
 3. **Pull check (every run that has a local repo — shared claude.ai account or a machine that cloned the kit).**
    Before anything is read, ask the user one question with two options: "Bạn đã pull code mới nhất về repo local
    chưa?" — **Yes, pulled — continue** / **No — stop so I can pull**. Show the repo, branch and local HEAD (commit +
