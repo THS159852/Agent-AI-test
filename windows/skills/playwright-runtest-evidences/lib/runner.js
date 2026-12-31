@@ -25,6 +25,7 @@ const { EncoderHost, ScreencastRecorder } = require('./screencast-recorder');
 const hist = require('./run-history');
 const { installMask } = require('./mask');
 const { writeBugReport } = require('./bug-report');
+const devtools = require('./devtools');
 const devicesLib = require('./devices');
 const langLib = require('./languages');
 const { lb, setLabels, summaryLine } = require('./status-label');
@@ -1714,6 +1715,56 @@ class StepEvidence {
     const html = backend.render.apiHtml(call, results, this._caption('API (captured)'));
     await this._backend(html, [this._apiAttachment(call)], results, label || `API ${call.method} ${call.url} → ${call.status} (from UI)`, overlayMs);
     return call;
+  }
+
+  /**
+   * A DevTools action as its own step with its own evidence (server error, blocked request, offline, lost response, changed headers).
+   *   await ev.simulate({ match: '/api/items', method: 'POST', status: 500, body: { error: { code: 'SYS-INTERNAL', message: '<text from the project>' } },
+   *     source: 'API design §5 (code) + src/i18n/en.json (text)' }, () => ev.click(saveButton));
+   * mode: respond (default with status/body) | block | offline | drop (reaches the server, answer lost) | headers ({ headers }).
+   * The status / body must come from the project (docs first, then code): without `source` the case is BLOCKED, never guessed.
+   * Evidence: set-up + the real request the app sent + what the app received (image + devtools.json), then a screenshot of the screen.
+   */
+  async simulate(spec, action, { label, overlayMs, screenshot = true } = {}) {
+    this._langGuard('ev.simulate');
+    const mode = spec.mode || (spec.offline ? 'offline' : spec.status != null || spec.body !== undefined ? 'respond' : 'block');
+    if (mode === 'respond' && !String(spec.source || '').trim()) {
+      throw new BlockedError('Blocked – open question: the simulated status / body has no source. Take it from the docs (then the code) and pass { source }; never invent the text.');
+    }
+    const r = await devtools.simulate(this.page, this.tc.context, { ...spec, mode, timeout: Math.round((spec.timeout || 15000) * ((this.tc && this.tc.timeoutScale) || 1)) }, action);
+    const results = [];
+    results.push({ description: `The app sent the request (${r.setup.method} ${r.setup.match})`, ok: !!r.request, actual: r.request ? `${r.request.method} ${r.request.url}` : 'no matching request' });
+    if (mode === 'respond' || mode === 'block' || mode === 'offline') results.push({ description: 'The simulated request did not reach the server', ok: true, actual: mode === 'respond' ? 'answered in the browser' : 'cut in the browser' });
+    if (mode === 'drop') results.push({ description: 'The request reached the server, the answer was lost', ok: r.reachedServer, actual: String(r.received && r.received.serverStatus) });
+    const name = label || `DevTools: ${mode}${r.setup.status ? ' ' + r.setup.status : ''} ${r.setup.method} ${r.setup.match}`;
+    const html = devtools.simulateHtml(r, results, this._caption('DevTools action'));
+    (this.s.devtools = this.s.devtools || []).push({ mode, match: r.setup.match, status: r.setup.status, source: r.setup.source });
+    await this._backend(html, [{ suffix: 'devtools.json', content: JSON.stringify({ setup: { ...r.setup, headers: r.setup.headers && backend.checks.maskDeep(r.setup.headers) },
+      request: r.request && { ...r.request, headers: backend.checks.maskDeep(r.request.headers), body: backend.checks.maskDeep(r.request.body) }, received: r.received }, null, 2) }], results, name, overlayMs);
+    if (screenshot) { await this.waitForReady({ maxMs: 5000 }).catch(() => {}); await this.screenshot(`After: ${name}`); }
+    return r;
+  }
+
+  /**
+   * Script / analytics tag check (GA, GTM, pixel, chat widget…) in Elements: compare the rendered tag with the spec by meaning.
+   *   await ev.checkTag(specText, { source: 'Tracking spec §2', placement: 'head', network: /google-analytics\.com\/g\/collect.*tid=G-ABC123/ });
+   * Formatting differences (attribute order, quotes, whitespace, async="", nonce / data-*, //host → https://host, injected loader) are not bugs.
+   * NG only when a meaningful part differs: src host / path, IDs, config values, placement (when asked), loaded more than once.
+   * No spec text → BLOCKED (open question), never guessed.
+   */
+  async checkTag(spec, { source, placement, network, label, overlayMs } = {}) {
+    this._langGuard('ev.checkTag');
+    if (!String(spec || '').trim()) throw new BlockedError('Blocked – open question: the spec has no exact text for the tag; never guess it.');
+    await this.waitForReady().catch(() => {});
+    const rendered = await devtools.readScripts(this.page);
+    const cmp = devtools.tagCompare(String(spec), rendered, { placement, baseUrl: this.page.url() });
+    const net = network ? await devtools.readNetwork(this.page, network).catch(() => []) : null;
+    const results = cmp.rows.map((x) => ({ description: `${x.part}: ${x.spec}`, ok: x.ok, actual: x.render + (x.note ? ` (${x.note})` : '') }));
+    if (net) results.push({ description: `Network: the tag's request was sent (${network})`, ok: net.some((n) => n.status === 0 || (n.status >= 200 && n.status < 300)), actual: net.length ? net.map((n) => `${n.status || 'sent'}`).join(', ') : 'no request' });
+    if (cmp.ok) this.tc.result.notes.push(`Step ${this.s.no} — tag check: rendered form differs only in formatting`);
+    const html = devtools.tagHtml({ spec: String(spec), source, rendered, cmp, network: net, url: this.page.url() }, this._caption('Elements · tag'));
+    await this._backend(html, [{ suffix: 'tag.json', content: JSON.stringify({ source, placement, compare: cmp, network: net, scripts: rendered.filter((x) => cmp.matched.includes(x.i)) }, null, 2) }], results, label || 'Elements: script / tag check', overlayMs);
+    return cmp;
   }
 
   /**

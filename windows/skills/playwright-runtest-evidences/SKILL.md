@@ -216,6 +216,8 @@ Rules:
 | Failure | automatic screenshot, failed element outlined **red** |
 | API called directly (endpoint test) | `ev.api(spec, { expect })` → evidence image: method, URL, query, request headers, **payload**, status, response headers, **response body**, timing + checks table; `step_NN_api.json` |
 | API sent by the UI (button/submit) | `ev.captureApi(match, () => ev.click(...), { method, expect })` → same evidence for the **real request the frontend sent** |
+| DevTools action (server error, blocked request, offline, lost response, changed headers) | `ev.simulate({ mode, match, status, body, source }, action)` → set-up + **real request** + what the app received, then a screenshot (5r) |
+| Script / GA / GTM / pixel tag | `ev.checkTag(specText, { source, placement, network })` → Elements view with tag nodes highlighted, spec vs rendered by meaning (5r) |
 | Data saved/changed in DB | `ev.sql(query, { connection, params, expect })` → evidence image like a DBeaver result grid (checked cells outlined green/red) + `_sql.csv`, `_sql.json` |
 | AWS resources (S3 file, logs, DynamoDB item, Lambda config…) | `ev.aws([...args], { expect })` → terminal-style evidence with the assumed role + `_aws.txt` |
 | Every executed testcase | its **own** video `execution_<TestCaseID>.webm` (on by default); API/DB/AWS evidence is also shown as an overlay in the video |
@@ -500,6 +502,8 @@ Implement exactly what the error-message testcase says:
   with `mustContain` the error (and `failOn: null` when an error line is the expected result) → `ev.dbRecord` expecting
   `rowCount: 0`.
 - File uploads: the refused formats of `checkUploads` are error cases too — run them when the testcase asks for them.
+- **Server error / network error the UI must handle** (500, timeout, offline, lost response): `ev.simulate` (5r) with the
+  status and body taken from the docs, then the code (`source` required), then `ev.expectText` on the message from the spec.
 
 ### 5j. Bug report for every FAIL (automatic) — copy-paste into Backlog
 
@@ -645,6 +649,56 @@ the MCP allowed roots (project folder / `.playwright-mcp`), not the session scra
 loaded from a file are shared — change a style only through a clone (`setStyle(cell, patch)` / `setFill(cell, argb)` of
 `require('<SKILL_DIR>/lib')`) and compare fills with a backup afterwards. Windows: `rmdir` fails "Device or resource busy"
 when the shell's cwd is inside the folder; non-ASCII regex inside `node -e` in Git Bash breaks — write the script to a file.
+
+### 5r. Test data sources, DevTools actions and tag checks (mandatory)
+
+**Rule 1 — messages and test data come from the project, never invented.** Every message, error body, label or value a
+testcase uses, checks or **simulates** (mock body, placeholder text, test value):
+
+| Priority | Source |
+|---|---|
+| 1 | Docs / specs: change log, screen and message definitions, API design, requirements, tracker decisions (the standard from the PM / tech lead) |
+| 2 | Source code: i18n / message files, error handlers, constants (only part of the truth: the code may be wrong or old) |
+| — | Found nowhere → **Blocked – open question** with the sources checked. Never guess |
+
+- Search the docs first, then the code, before writing a mock body, a placeholder or a test value.
+- Write the source in the testcase Note and in `{ source }` (document + section, or file path). When the docs give only part
+  (the code but not the text), take the rest from the code and say so ("500 body = API design §5 (code) + <messages file> (text)").
+- Docs and code differ → the docs win; the difference is a finding (bug or open question).
+- ✗ `{"error":{"message":"Something bad happened"}}` (invented) — evidence built on invented text cannot be compared with
+  what dev sees, and readers take it as the real server message.
+
+**Rule 2 — a DevTools action is a testcase step with its own evidence.** Simulating a server error, blocking a request,
+going offline, dropping a response after it reached the server, changing headers / cookies / storage to set up a state:
+
+- Written as a numbered step in the testcase ("4. Make the server fail: answer the create request with HTTP 500 (body:
+  <body from Rule 1>); the request does not reach the server" → "5. Click [Save]" → "6. Read the message, the URL and the field values").
+- In the script: `ev.simulate({ mode, match, method, status, body, source }, () => ev.click(...))`. One evidence image with
+  **1. the set-up** (what was overridden / blocked, simulated status + body + source), **2. the real request the app sent**
+  (method, URL, headers, payload), **3. what the app received** (simulated response or `net::ERR_…`), then **4. a screenshot of
+  the screen**; `step_NN_devtools.json`. Modes: `respond` (status / body; never reaches the server), `block`, `offline`,
+  `drop` (reaches the server, the answer is lost — the case creates only its own test record), `headers`.
+- `mode: 'respond'` without `source` → the case is BLOCKED (open question). Never a silent `page.route` / `route.fulfill`
+  with only an "inferred" note.
+- Cookies / local storage set-up: do it in a step, then `ev.screenshot('Set-up: …')` + a note of the key and value (masked when secret).
+
+**Rule 3 — script / analytics tag (GA, GTM, pixel, chat widget) in Elements: compare meaning, not formatting.**
+`await ev.checkTag(specText, { source, placement: 'head', network: /collect\?.*tid=G-ABC123/ })` after the page is fully
+loaded → evidence image: meaningful parts table (spec vs rendered: equal / different), spec and rendered text side by side,
+every `<script>` of the page with the tag nodes **highlighted**, the tag's network request when asked; `step_NN_tag.json`.
+
+| Not a bug (formatting) | NG (meaning) |
+|---|---|
+| attribute order; quotes / whitespace / line breaks; `async` vs `async=""`; `//host` vs `https://host`; `nonce`, `data-*`, `type` added by the framework / CSP; GTM loader **plus** the script it injected | wrong / missing ID (measurement, container, pixel); `src` host or path differs; config values / events / consent differ; wrong placement (when the spec asks); tag missing; tag loaded twice |
+
+Meaningful parts equal → **OK**, with the note "rendered form differs only in formatting". The spec has no exact tag text →
+Rule 1: open question (`ev.checkTag` without spec text → BLOCKED), never a guess. Manual runs: DevTools → Elements,
+highlight the node in the screenshot, put spec and rendered text side by side.
+
+**Checklist before reporting:** every message / value / mock body has a source (docs first, then code) in the Note · no
+invented text in the testcase, the script or the evidence · each DevTools action has its own step and evidence (set-up +
+real request + what the app received + screen) · tag checks: node highlighted, spec vs rendered side by side, meaningful
+parts compared before calling it NG.
 
 ### 6. Run, then review the results
 
@@ -1008,6 +1062,8 @@ To force a browser: `browser: { launchOptions: { channel: 'chrome' } }` (or `'ms
 | `record(desc, ok, actual)` | record a check done another way (e.g. downloaded file) |
 | `api(spec, { expect, label })` | call an API directly — spec `{ method, url, headers, params, json \| data \| form \| multipart, timeout }`; relative URL → baseURL; shares the testcase's cookies/session. Returns the call |
 | `captureApi(match, action, { method, expect, timeout })` | run `action` (click/submit) and capture the API request the UI sends — match = URL substring, glob, RegExp or `(request) => bool`. No matching request → FAIL |
+| `simulate({ mode, match, method, status, body, source, headers }, action, { label, screenshot })` | DevTools action as a step (5r): respond / block / offline / drop / headers; captures the real request; evidence image + `_devtools.json` + screenshot after. `respond` without `source` → BLOCKED |
+| `checkTag(specText, { source, placement, network, label })` | script / analytics tag in the DOM vs the spec by meaning (5r); returns `{ ok, rows, notes }`; no spec text → BLOCKED |
 | `sql(query, { connection, params, expect, maxRows, allowWrite })` | query the DB (read-only session); returns `{ columns, rows, rowCount }` |
 | `aws(args[], { expect, profile, region, allowFailure, timeout, allowWrite })` | run `aws <args>` (JSON output parsed) with the assumed role; exit code 0 required unless `allowFailure` or an `exitCode` check is given |
 
@@ -1036,6 +1092,8 @@ All `expect*` take `{ timeout, screenshot }` (screenshot defaults to true; failu
 
 - Do not modify, rename or overwrite the testcase file or a previous result folder.
 - Do not change expected results to make a testcase pass.
+- Do not invent a message, mock body or test value: docs first, then code, else Blocked – open question (5r). No silent `route.fulfill`: use `ev.simulate`.
+- Do not call a script / GA tag NG for formatting only (attribute order, quotes, nonce, injected loader): compare meaning with `ev.checkTag` (5r).
 - Do not mark PASS without a check of the expected result.
 - Do not combine several testcases in one video or one evidence folder.
 - Do not write scripts into the skill folder or the project; use a temp folder.

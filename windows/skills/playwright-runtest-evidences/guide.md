@@ -447,6 +447,20 @@ Testcases/bug/case_03_TC1897_003/
 - **Kiểm tra script trước khi chạy** (không mở browser): `node scripts/check-script-steps.js <testcase> <script.js>`.
 - **Bug do lỗi script** được đánh dấu "invalid"; `node scripts/bug-cleanup.js --testcase <file>` liệt kê, chỉ xoá khi
   bạn đồng ý.
+- **Message và data test lấy từ dự án, không tự bịa.** Mọi message, body giả lập, nhãn, giá trị: tìm trong tài liệu
+  trước (change log, định nghĩa màn hình / message, API design, requirement, quyết định trên tracker), rồi tới code
+  (file i18n / message, error handler, constant). Ghi nguồn vào Note và `{ source }`. Tài liệu và code khác nhau → theo
+  tài liệu, chỗ khác nhau là một phát hiện. Không tìm thấy → **Blocked – open question**. Giả lỗi mà không có `source` → case BLOCKED.
+- **Thao tác DevTools là một bước riêng, có evidence riêng** (giả lỗi server, chặn request, offline, mất response, đổi
+  header / cookie / storage): `ev.simulate({ mode, match, status, body, source }, () => ev.click(...))` → ảnh gồm 1. thiết
+  lập (giả gì, status, body, nguồn), 2. request thật app đã gửi, 3. app nhận được gì (`net::ERR_…` hoặc response giả),
+  rồi 4. ảnh màn hình sau đó. Chế độ: `respond` (không tới server), `block`, `offline`, `drop` (tới server, mất
+  response; chỉ tạo record test của chính case), `headers`.
+- **Kiểm tra tag script / GA / GTM / pixel trong Elements: so ý nghĩa, không so từng ký tự.** `ev.checkTag(specText,
+  { source, placement, network })` → bảng phần quan trọng (src, ID, config, vị trí, chỉ load 1 lần) spec ↔ render, hai
+  bản đặt cạnh nhau, node tag được tô sáng. Khác thứ tự thuộc tính, dấu nháy, khoảng trắng, `async=""`, `nonce`,
+  `//host`, loader GTM kèm script nó chèn → **không phải bug** (OK, ghi "chỉ khác định dạng"). Sai ID / thiếu config /
+  thiếu tag / load 2 lần → NG. Spec không có nguyên văn tag → câu hỏi mở, không đoán.
 - Video không còn trắng 4–5 giây đầu (hiện trang "Opening…" trước khi mở app).
 
 ### Test trên Mobile / Tablet

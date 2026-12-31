@@ -284,6 +284,27 @@ Note column: `+ Run order: n/N (execution order of the main suite; differs from 
 | Concurrency rule **"first operation wins"** (edge) | Two tabs of the same browser: 1. create an own record; 2. open the list in tab A and tab B, search it in both; 3. tab A: delete + confirm → "Deleted."; 4. tab B (stale row): delete + confirm → the conflict message (exact text), no success message; 5. reload tab B → the record is not listed |
 | **Over-length input** (UI may cut at `maxlength` while the spec says "show the error message") | Judge it both ways without junk data: `5. Read the length of the field value. If it is shorter than the pasted text (input was cut at the maximum), record NG ("input was cut at the maximum length; the error message was not shown") and STOP – do NOT click [Save] (the cut value is valid and would create a record)` |
 
+#### Test data sources, DevTools steps and tag checks (mandatory)
+
+- **Messages and values come from the project, never invented.** Every message, error body, label or value a case uses,
+  checks or **simulates**: docs / specs first (change log, screen and message definitions, API design, requirements,
+  tracker decisions), then source code (i18n / message files, error handlers, constants). Write the source in the Note
+  (document + section, or file path); when the docs give only part (code but not text), take the rest from the code and
+  say so. Docs and code differ → docs win, the difference is a finding. Found nowhere → **Blocked – open question** with
+  the sources checked (yellow row + Open questions sheet). Never `{"message": "Something bad happened"}`.
+- **A DevTools action is a numbered step** (simulated server error, blocked request, offline, response lost after the
+  request reached the server, changed headers / cookies / storage), with its evidence in the Expected of that step:
+  `4. Make the server fail: answer the create request with HTTP 500 (body: <body from the source>); the request does not reach the server`
+  → `5. Click [Save]` → `6. Read the message, the URL and the field values`. Expected of step 4: the set-up, the real request
+  the app sent and what the app received are recorded. A simulated error never reaches the server; a lost-response case
+  creates only its own record.
+- **Script / analytics tag (GA, GTM, pixel, chat widget) cases**: steps = open the page and wait until fully loaded →
+  DevTools → Elements → find the tag (highlight the node) → compare the rendered tag with the spec text → optional Network
+  (the tag's request sent, 2xx). Expected = the **meaningful parts** (src host / path, IDs, config values / events /
+  consent, placement when the spec asks, loaded once). Formatting differences (attribute order, quotes, whitespace,
+  `async=""`, `nonce` / `data-*`, `//host` vs `https://host`, GTM loader plus its injected script) are **not bugs**.
+  No exact tag text in the spec → open question, not a guess.
+
 #### Draft vs final file
 
 - While the spec still moves, edits go to `<name>_draft.xlsx`; the original stays as delivered.
@@ -339,6 +360,9 @@ Every deliverable must pass:
 - [ ] On-screen texts identical to the source text (EN / JA), never translated or paraphrased
 - [ ] Every case that changes / deletes data creates its own `<PREFIX>-{RUN}-…` record; every shared record names
       its producer case; preconditions say who creates what and how, plus the execution order
+- [ ] Every message / value / mock body has a source (docs first, then code) in the Note; no invented text
+- [ ] Each DevTools action is its own numbered step with evidence (set-up + real request + what the app received + screen)
+- [ ] Tag cases compare meaningful parts (src, IDs, config, placement, once), not formatting
 - [ ] Yellow rows ↔ `+ Yellow (pending)` Note lines match one to one; "Open questions" sheet lists them
 
 **Run the text check before export** (and on every edited file):
@@ -403,6 +427,9 @@ Each accepted / rejected finding with its source quote. Models used and whether 
 | Vague expected result | Exact message, code, URL, state |
 | One case for 5 AC | Split per AC/condition |
 | Invented max length "50 chars" | Ask in Questions or mark Assumption |
+| Invented error text in a mock body ("Something bad happened") | Text from the docs, then the code; source in Note; else open question |
+| "Use DevTools to make the API fail" inside another step | Its own numbered step with status, body (from the source) and evidence |
+| Tag NG because the rendered tag looks different | Compare src / IDs / config / placement / once; formatting is not a bug |
 | Duplicate login happy path ×3 | One P0 + role variants if needed |
 | Steps: "Perform login" | Numbered atomic actions with data |
 | Same techniques for every ticket | Choose per matrix row from the ticket's context |
