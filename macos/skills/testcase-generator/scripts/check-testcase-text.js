@@ -7,8 +7,10 @@
  *
  * Columns (found by header, case-insensitive): Preconditions / Steps / Test Data / Expected Result (+ Note).
  * Reports:
- *   (a) bare codes in those four columns: MSG-xxx-E01, API-12, CHG-3, OQ-10, Q&A #4 → write the full text,
- *       keep the code in Note only. An API value the case checks (`rule is "MSG-109-E11"`) is data → info only.
+ *   (a) codes in ANY column (Note included): screen SCR-105, message MSG-xxx-E01, API-12, CHG-3, OQ-10, F-03,
+ *       Q&A #4, and IDs of other testcases → write the readable text (screen name, message text in quotes, "case No.N").
+ *       Only the testcase's own ID line and real test data are allowed: an API value the case checks
+ *       (`rule is "MSG-109-E11"`) and codes in the Test Data column → info only.
  *   (b) Vietnamese text in any cell (Major; inside quotes = Minor: allowed only when the product has a VI UI
  *       and the text is copied verbatim from the source).
  *   (c) "per CHG-", "see OQ-", "as defined" in Expected.
@@ -23,7 +25,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const CODE_RE = /\b(MSG-\w+-[EWI]\d+|API-\d+|CHG-\d+|OQ-[\w-]*\d+)\b|Q&A #\d+\b/g;
+const CODE_RE = /\b(SCR-\d{2,4}[A-Z]?|MSG-\w+-[EWI]\d+|API-\d+|CHG-\d+|OQ-[\w-]*\d+|F-\d{2}[a-z]?)\b|Q&A #\d+\b/g;
 const VI_RE = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
 const VI_RE_G = new RegExp(VI_RE.source, 'gi');
 const PHRASE_RE = /\bper CHG-|\bsee OQ-|\bas defined\b/gi;
@@ -173,19 +175,27 @@ function insideQuotes(text, idx) {
 
 function check(rows) {
   const issues = [];
+  const allIds = [...new Set(rows.map((x) => x.id).filter((x) => x && x.length >= 4 && !/^\(/.test(x)))];
   const add = (sev, r, label, msg) => issues.push({ sev, where: r.where, id: r.id, label, msg });
   for (const r of rows) {
     if (r.endRow) { add('MAJOR', r, 'End row', r.endRow); continue; }
-    for (const f of CHECKED) {
-      for (const { label, text } of r.cells[f] || []) {
-        for (const m of text.matchAll(CODE_RE)) {
-          const q = insideQuotes(text, m.index);
-          if (q && /(\bis|\bequals?|==?|:)\s*$/i.test(text.slice(0, q.open))) add('INFO', r, label, `"${m[0]}" is a checked API value (allowed)`);
-          else add('MAJOR', r, label, `bare code "${m[0]}" → write the full message / label / state; keep the code in Note`);
-        }
-        if (f === 'expected') for (const m of text.matchAll(PHRASE_RE)) add('MAJOR', r, label, `"${m[0]}" → write the observable result itself`);
+    const idLabels = new Set((r.cells.id || []).map((x) => x.label));
+    const dataLabels = new Set((r.cells.data || []).map((x) => x.label));
+    for (const { label, text: raw } of r.all) {
+      if (idLabels.has(label)) continue;                       // the ID column itself
+      const text = raw.replace(/\bID:\s*\S+/g, '');          // the case's own "ID: …" line
+      for (const m of text.matchAll(CODE_RE)) {
+        const q = insideQuotes(text, m.index);
+        if (q && /(\bis|\bequals?|==?|:)\s*$/i.test(text.slice(0, q.open))) add('INFO', r, label, `"${m[0]}" is a checked API value (allowed)`);
+        else if (dataLabels.has(label)) add('INFO', r, label, `"${m[0]}" in Test Data (allowed only when the field really takes this code)`);
+        else add('MAJOR', r, label, `code "${m[0]}" → write it out (screen name, message text in quotes, API purpose, change date + topic); no codes in any column, Note included`);
+      }
+      for (const other of allIds) {
+        if (!other || other === r.id || !text.includes(other)) continue;
+        add('MAJOR', r, label, `ID of another testcase "${other}" → write "case No.<n>" (+ sheet name when it is in another sheet)`);
       }
     }
+    for (const { label, text } of r.cells.expected || []) for (const m of text.matchAll(PHRASE_RE)) add('MAJOR', r, label, `"${m[0]}" → write the observable result itself`);
     for (const { label, text } of r.all) {
       const seen = new Set();
       for (const m of text.matchAll(VI_RE_G)) {
@@ -217,6 +227,6 @@ function check(rows) {
   const count = (s) => issues.filter((i) => i.sev === s).length;
   console.log(`Testcase text check: ${path.basename(file)} — ${rows.length} cases`);
   for (const i of issues) console.log(`  [${i.sev}] ${i.where}${i.id ? ` (${i.id})` : ''} · ${i.label}: ${i.msg}`);
-  console.log(`Result: ${count('MAJOR')} major, ${count('MINOR')} minor, ${count('INFO')} info${count('MAJOR') ? ' — fix every major (rewrite, or move the code to Note) before export' : ' — OK'}`);
+  console.log(`Result: ${count('MAJOR')} major, ${count('MINOR')} minor, ${count('INFO')} info${count('MAJOR') ? ' — fix every major (write the codes out as readable text) before export' : ' — OK'}`);
   process.exit(count('MAJOR') ? 1 : 0);
 })().catch((e) => { console.error(`check-testcase-text: ${e.message}`); process.exit(2); });

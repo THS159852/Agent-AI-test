@@ -175,16 +175,29 @@ Positive · Negative · Boundary · Validation · Exception · Permission/Role �
   `「管理コードは100文字以内で入力してください。」`. (A VI text only when the product itself has a VI UI and the
   text is copied from its source.)
 
-#### Full words, never a bare code (mandatory)
+#### Full words, no codes in any column (mandatory)
 
-A reader without the spec must be able to run the case. In **Preconditions / Steps / Test Data / Expected Result**:
+A reader without the spec must be able to read and run the case. In **every column** (Screen, Test viewpoint / Ref,
+Preconditions, Title, Steps, Test Data, Expected Result, both Note columns):
 
 - Write the exact message shown, in quotes, in the language of the case:
   `the error message "Cannot delete: data has been entered." is shown` — not `Delete shows MSG-105-E02`.
 - Write button / field labels as on screen: `click [Delete]`, `"Item Classification"`.
 - Write data states in plain words: `the supplier has already saved a draft (data entered, not yet submitted)` —
   not `status = DRAFT_SUPPLIER`.
-- Codes (message IDs, API IDs, change IDs, question IDs) go **only in the Note column** as references.
+- **No codes at all**, Note included — write what they mean:
+  | Code | Write instead |
+  |---|---|
+  | screen `SCR-105` | the screen name: `the Order List screen` |
+  | message `MSG-105-E02` | the message text in quotes |
+  | `API-113` | its purpose: `order delete API` (+ method and path when the case checks the request) |
+  | change `CHG-12` | `2026-01-15 spec change (save error message on the Order Edit screen)` |
+  | question `OQ-10` | `open question "<topic>"` |
+  | requirement `F-03` | the requirement name |
+  | another testcase `TC-LOGIN-003` | `case No.3` (+ `of sheet "<name>"` when it is in another sheet) |
+  | script / document file name | what it is: `the main suite script`, `the coverage matrix` |
+- Allowed: the case's own ID line (`ID: …`, used by runs and trackers) and test data a field really takes (an
+  order code, a company code).
 - An API value the case must check is **data**, keep it: `error.details[].rule is "MSG-109-E11"`.
 - No "per CHG-xxx", "see OQ-10", "as defined" in Expected — write the observable result itself.
 
@@ -355,8 +368,8 @@ Every deliverable must pass:
 - [ ] No test case for an out-of-scope item
 - [ ] Multi-language product: every language listed; functional cases marked `Languages:`; language cases
       (translation, formats, layout, switch, persistence, default / fallback) present; per-language expected texts
-- [ ] No bare code (MSG / API / CHG / question IDs) in Preconditions / Steps / Test Data / Expected — full text;
-      codes only in Note (an API value the case checks is data and stays)
+- [ ] No code in any column, Note included (screen / MSG / API / CHG / question / requirement IDs, IDs of other
+      testcases, file names) — readable text; only the own ID line and real test data stay
 - [ ] On-screen texts identical to the source text (EN / JA), never translated or paraphrased
 - [ ] Every case that changes / deletes data creates its own `<PREFIX>-{RUN}-…` record; every shared record names
       its producer case; preconditions say who creates what and how, plus the execution order
@@ -435,7 +448,7 @@ Each accepted / rejected finding with its source quote. Models used and whether 
 | Same techniques for every ticket | Choose per matrix row from the ticket's context |
 | Exporting straight after one model wrote the cases | Cross-check scope (2b) and cases (5b) with other models first |
 | Accepting a reviewer's finding without a source quote | Verify in the source; unclear → Questions |
-| "Delete shows MSG-105-E02", "per CHG-12", "see OQ-10" | The exact message / label / state in words; code in Note |
+| "Delete shows MSG-105-E02", "per CHG-12", "see OQ-10", "opens SCR-105", "created by TC-003" | The exact message / label / screen name / "case No.3" in words; no code in any column |
 | Translated or paraphrased UI text | Copy the EN / JA text of the source verbatim |
 | Delete case that uses a record of another case | Own record `<PREFIX>-{RUN}-…`; shared records only for read-only cases, with a named producer |
 | "Record D1 exists" as precondition | Who creates it, how to create it by hand, execution order |

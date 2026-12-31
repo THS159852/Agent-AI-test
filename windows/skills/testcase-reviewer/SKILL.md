@@ -70,7 +70,7 @@ Check each test case against generator + global rules:
 
 | Check | Finding type |
 |---|---|
-| Any bare code (MSG / API / CHG / question ID) in Preconditions / Steps / Data / Expected — an API value the case checks (`rule is "MSG-109-E11"`) is data and allowed | Quality – **Major** |
+| Any code in any column, Note included (screen / MSG / API / CHG / question / requirement ID, ID of another testcase, file name) — only the own ID line, an API value the case checks (`rule is "MSG-109-E11"`) and real test data are allowed | Quality – **Major** |
 | Any non-English text, or a message / label not identical to the source text (EN / JA, never translated or paraphrased) | Quality – **Major** |
 | A case that changes / deletes data but uses a shared record (instead of its own `<PREFIX>-{RUN}-…` record) | Design – **Major** (order dependency) |
 | A precondition that says "record exists" without who creates it (named producer case) and how | Quality – Minor |
@@ -235,7 +235,7 @@ Use this template:
 | Assuming similar cases share one TC | Separate rows for different flags, merges, endpoints, or outcomes |
 | One happy case per API | Cover every specified success branch before Pass |
 | Skipping the coverage matrix / trusting generator summary | Rebuild and score the matrix from source before any verdict |
-| Accepting "shows MSG-105-E02" because the code is correct | Major: the full message text must be in the case; code in Note |
+| Accepting "shows MSG-105-E02" / "opens SCR-105" because the code is correct | Major: the full message text / screen name must be in the case; no code in any column |
 | Judging a header / label by the current UI | The spec wins; the UI difference is a defect |
 
 ## Related skills
