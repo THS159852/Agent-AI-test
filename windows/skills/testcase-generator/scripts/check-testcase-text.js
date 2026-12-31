@@ -14,6 +14,9 @@
  *   (c) "per CHG-", "see OQ-", "as defined" in Expected.
  *   (d) yellow row without a "Yellow (pending)" Note line, a pending Note line without the yellow fill,
  *       stray yellow cells (xlsx; JSON uses "highlight").
+ *   (e) xlsx template end row "※この行以降は削除禁止": its fill must be the same on every header column (new cases are
+ *       inserted ABOVE it — never written over it and re-created with only column A black), and no testcase may be
+ *       written below it (Major).
  * Exit code 1 when a Major issue is found, 0 otherwise.
  */
 const fs = require('fs');
@@ -83,7 +86,18 @@ async function readXlsx(file, sheetName) {
     const hdrCols = []; ws.getRow(hdr).eachCell((c, col) => { if (cellText(c).trim()) hdrCols.push(col); });
     for (let r = hdr + 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
-      if (/削除禁止/.test(cellText(row.getCell(1)))) break;
+      if (/削除禁止/.test(cellText(row.getCell(1)))) {
+        // (e) the end row must keep the same fill on every column (insert new cases above it, never over it)
+        const key = (c) => { const f = c.fill && c.fill.fgColor; return f ? JSON.stringify(f) : ''; };
+        const first = key(row.getCell(1)); const last = Math.max(...hdrCols);
+        const bad = []; for (let col = 1; col <= last; col++) if (key(row.getCell(col)) !== first) bad.push(col);
+        if (bad.length) rows.push({ where: `${ws.name}!row ${r}`, id: '(end row)', cells: {}, all: [], endRow: `end row "※この行以降は削除禁止" is broken: columns ${bad.join(', ')} do not have the fill of column A → insert new cases above the end row (shift it down), never write over it; restore the row style from the template` });
+        for (let r2 = r + 1; r2 <= ws.rowCount; r2++) {
+          const row2 = ws.getRow(r2);
+          if ((map.expected || []).some(({ col }) => cellText(row2.getCell(col)).trim())) { rows.push({ where: `${ws.name}!row ${r2}`, id: '(below end row)', cells: {}, all: [], endRow: 'testcase written below the end row "※この行以降は削除禁止" → move it above the end row (insert rows)' }); break; }
+        }
+        break;
+      }
       const all = []; let y = 0;
       for (const col of hdrCols) { const c = row.getCell(col); const t = cellText(c); if (t.trim()) all.push({ label: cellText(ws.getRow(hdr).getCell(col)).replace(/\s+/g, ' ').trim(), text: t }); if (isYellow(c)) y++; }
       const cells = {};
@@ -161,6 +175,7 @@ function check(rows) {
   const issues = [];
   const add = (sev, r, label, msg) => issues.push({ sev, where: r.where, id: r.id, label, msg });
   for (const r of rows) {
+    if (r.endRow) { add('MAJOR', r, 'End row', r.endRow); continue; }
     for (const f of CHECKED) {
       for (const { label, text } of r.cells[f] || []) {
         for (const m of text.matchAll(CODE_RE)) {

@@ -19,6 +19,11 @@ one below (header not on row 20, other columns), map the fields by header name a
 Test sheet: rows 1–19 = summary formulas (Items, OK, NG, QA, Block, NT, NG→OK, NG→NG, Out of scope) — never change.
 **Header row 20, data from row 21**, column A `=ROW()-20`. The row `※この行以降は削除禁止` ends the data area; the
 summary formulas count rows 20..80 (the export script inserts rows inside that range when there are more than 60 cases).
+**Adding cases to an existing file** (user rule): the end row `※この行以降は削除禁止` is a black row across every column.
+Insert the new rows **above** it (shift it down — exceljs `ws.spliceRows(endRow, 0, …)` / `insertRow`), never write
+new cases over it and never re-create it by hand (a re-created row kept only column A black and had to be fixed by
+hand). Afterwards check: the end row has the same fill on every column, no case is below it, the summary / COUNTIF
+ranges still include the new rows. `scripts/check-testcase-text.js` reports a broken end row or a case below it (Major).
 Columns with `※Do not delete this column` / `※この列は削除禁止` are never deleted.
 
 | Col | Header | Filled by the generator |

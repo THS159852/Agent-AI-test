@@ -441,6 +441,7 @@ Each accepted / rejected finding with its source quote. Models used and whether 
 | "Record D1 exists" as precondition | Who creates it, how to create it by hand, execution order |
 | Yellow fill as a bug marker / stray cell fills | Whole row yellow only for an open question + `Yellow (pending)` Note line |
 | NG for a built screen whose spec just changed | NT / Block until Dev fix → request confirmed → QC test |
+| Writing new cases over the black end row "※この行以降は削除禁止" (or re-creating it with only column A black) | Insert rows above the end row and shift it down; check its fill on every column (text check reports it) |
 | Editing the delivered file while the spec moves / running before "final" | `<name>_draft.xlsx` + `Change ddmmyy` notes; real run only after "final" |
 
 ## Examples
