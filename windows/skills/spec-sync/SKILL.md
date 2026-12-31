@@ -40,8 +40,8 @@ file updates) is in **`.claude/spec-sync.json`** — never in this skill. Values
    name, the Q&A file, the ID patterns of its documents, which QA doc each kind of source file updates). Fill the file;
    remove the sources the project does not have. **No secrets in it.**
 3. First baseline: Steps 1–2 below with `compare <tree> --baseline --with-content`, run the download snippet, then
-   `apply <download> --baseline` (stores the text of every file so the next run has a "before"). `qa` once (remembers the
-   Q&A rows), `commit`. From then on every `/spec-sync` diffs against it.
+   `apply <download> --baseline` (stores the text of every file so the next run has a "before"). `qa --baseline` (remembers the
+   Q&A rows, no report), `commit`. From then on every `/spec-sync` diffs against it.
 
 ## `/spec-sync export`
 `node <SKILL>/scripts/sync.js export` (latest report → `<report>.xlsx`; `--out <file>` to choose). Give the path. Stop.
@@ -166,3 +166,8 @@ exported and sent without opening the workspace.
 - `.gsheet`, `.py`, `.DS_Store` are skipped on purpose (`skip`).
 - Moved / renamed files are only reported; update paths in the QA docs that point to them.
 - `not found in .claude/spec-sync.json` / placeholders warning → `/spec-sync init` or fill the project file.
+- Japanese / accented file names can be stored in another Unicode form (NFD) by the tool: the scripts match both forms;
+  copy a path from `tree_latest.json` instead of typing it when it still does not match.
+- **Moving a project from an older sync tool**: build `.spec-sync/<source>/manifest.json` (`{ taken, files: [{ id, path, ext,
+  date }] }`) from its baseline, copy its raw / text copies to `.spec-sync/<source>/raw|text/`, set `last_sync` in
+  `.spec-sync/state.json`, `qa --baseline`; keep the old files until the user says they can go.

@@ -11,7 +11,7 @@
  *   node sync.js signal <messages.json>                chat messages → items the channel reported (cross-check only)
  *   node sync.js compare <tree.json> [--source S] [--baseline [--with-content]]
  *   node sync.js apply <download.json> [--source S] [--baseline]
- *   node sync.js qa [--source Q]                       scan every Q&A sheet (always, even with no other change)
+ *   node sync.js qa [--source Q] [--baseline]          scan every Q&A sheet (always, even with no other change); --baseline: remember only
  *   node sync.js snapshot                              copy the QA docs before editing them
  *   node sync.js docdiff                               QA docs before → after into the report
  *   node sync.js impacts --tests <dir> [--scripts <dir>] [--terms a,b]   testcases / scripts that mention the changes
@@ -78,6 +78,8 @@ function pickSource(kinds = FILE_KINDS) {
 }
 const skipExt = (src) => new Set((src.skip || ['.gsheet', '.py', '.DS_Store']).map((x) => x.replace(/^\./, '').toLowerCase()));
 const extOf = (f) => String(f.ext || path.extname(f.path || '').slice(1)).toLowerCase();
+/** skipped on BOTH sides (an older baseline may still list them — they must not look deleted) */
+const isSkipped = (skip, f) => skip.has(extOf(f)) || skip.has(path.basename(f.path || '').toLowerCase().replace(/^\./, ''));
 const dateOf = (f) => toIso(f.date != null ? f.date : f.updated != null ? f.updated : f.modified);
 
 // ------------------------------------------------------------------ labels (report language)
@@ -131,7 +133,7 @@ function channelCheck(src, items) {
   const f = path.join(paths().st, 'signal.json');
   if (!fs.existsSync(f)) return { text: '', mark: () => '' };
   const sig = rd(f); const its = sig.items || [];
-  const norm = (p) => String(p || '').toLowerCase().replace(/\\/g, '/');
+  const norm = (p) => String(p || '').normalize('NFC').toLowerCase().replace(/\\/g, '/');
   const hit = (it) => its.find((x) => norm(it.path).endsWith(norm(x.path)) || norm(x.path).endsWith(norm(it.path)) || path.posix.basename(norm(it.path)) === path.posix.basename(norm(x.path)));
   const covered = (it) => !src.channelCovers || new RegExp(src.channelCovers, 'i').test(it.path || '');
   const mark = (it) => (hit(it) ? L.yes : covered(it) ? L.no : L.notCovered);
@@ -202,7 +204,7 @@ function cmdCompare() {
   const treeFile = path.join(P.src, 'tree_latest.json');
   if (path.resolve(arg) !== treeFile) wr(treeFile, JSON.stringify(tree, null, 1));
   const skip = skipExt(src);
-  const files = tree.filter((f) => !skip.has(extOf(f)) && !skip.has(path.basename(f.path || '').toLowerCase().replace(/^\./, '')));
+  const files = tree.filter((f) => !isSkipped(skip, f));
   const manFile = path.join(P.src, 'manifest.json');
   if (flag('--baseline') || !fs.existsSync(manFile)) {
     // first run: the tree becomes the baseline; no diff. --with-content: download every file once so later diffs have a "before"
@@ -213,7 +215,7 @@ function cmdCompare() {
     if (!flag('--baseline')) console.log('ℹ️  No baseline yet: this tree is now the baseline. Next run compares against it.');
     return;
   }
-  const man = rd(manFile); const old = new Map(man.files.map((f) => [String(f.id), f]));
+  const man = rd(manFile); man.files = man.files.filter((f) => !isSkipped(skip, f)); const old = new Map(man.files.map((f) => [String(f.id), f]));
   const added = [], updated = [], moved = [], seen = new Set();
   for (const f of files) {
     const id = String(f.id); seen.add(id); const o = old.get(id); const nd = dateOf(f);
@@ -305,7 +307,14 @@ function cmdApply() {
 // --- Q&A sheet: compare rows with the last scan (new question / answered / answer changed / status changed)
 function qaRowsOf(q) {
   let file = q.file ? path.resolve(ROOT, q.file) : null;
-  if (!file && q.in && q.path) file = path.join(paths(q.in).src, 'raw', q.path);
+  if (!file && q.in && q.path) {
+    file = path.join(paths(q.in).src, 'raw', q.path);
+    if (!fs.existsSync(file)) {   // same name in another Unicode form (NFC / NFD), as tools store Japanese names differently
+      const want = q.path.normalize('NFC'); const base = path.join(paths(q.in).src, 'raw'); let found = null;
+      const walk = (d) => { if (found || !fs.existsSync(d)) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (path.relative(base, p).split(path.sep).join('/').normalize('NFC') === want) { found = p; return; } } };
+      walk(base); if (found) file = found;
+    }
+  }
   if (!file || !fs.existsSync(file)) return { err: `file not found (${q.file || `${q.in}:${q.path}`}) — download it first (it must be in the tree of "${q.in}")` };
   const book = T.xlsxRows(fs.readFileSync(file));
   const names = q.sheet ? Object.keys(book).filter((n) => n === q.sheet || new RegExp(q.sheet, 'i').test(n)) : Object.keys(book);
@@ -320,8 +329,9 @@ function qaRowsOf(q) {
     const I = { id: idx(want.id)[0], q: idx(want.question), a: idx(want.answer), s: idx(want.status)[0] };
     for (const r of sheet.slice(hi + 1)) {
       const question = I.q.map((i) => r[i] || '').filter(Boolean).join(' / '); if (!question) continue;
-      const id = (I.id != null && r[I.id]) || `${n}#${rows.length + 1}`;
-      rows.push({ id: `${names.length > 1 ? `${n}:` : ''}${id}`, question, answer: I.a.map((i) => r[i] || '').filter(Boolean).join(' / '), status: I.s != null ? r[I.s] || '' : '' });
+      let id = `${names.length > 1 ? `${n}:` : ''}${(I.id != null && r[I.id]) || `${n}#${rows.length + 1}`}`;
+      if (rows.some((x) => x.id === id)) { let k = 2; while (rows.some((x) => x.id === `${id}#${k}`)) k++; id = `${id}#${k}`; }   // the same No. used twice in the sheet
+      rows.push({ id, question, answer: I.a.map((i) => r[i] || '').filter(Boolean).join(' / '), status: I.s != null ? r[I.s] || '' : '' });
     }
   }
   return { file, rows };
@@ -329,7 +339,8 @@ function qaRowsOf(q) {
 function cmdQa() {
   const list = C.sources.filter((x) => x.kind === 'qa-sheet' && (!val('--source') || x.name === val('--source')));
   if (!list.length) { console.log('No qa-sheet source in the project file — nothing to scan.'); return; }
-  const st = pending(true); const data = reportData(st); data.qa = [];
+  const onlyRemember = flag('--baseline');
+  const st = onlyRemember ? null : pending(true); const data = st ? reportData(st) : { qa: [] }; data.qa = [];
   const cut = (s) => (s.length > 220 ? `${s.slice(0, 220)} …` : s);
   for (const q of list) {
     const name = q.name || 'qa'; const snapF = path.join(paths().st, 'qa', `${name}.json`);
@@ -354,7 +365,7 @@ function cmdQa() {
     data.qa.push(lines.join('\n'));
     console.log(lines.join('\n'));
   }
-  saveReport(st, data);
+  if (st) saveReport(st, data);
 }
 
 function qaDocFiles() {
@@ -417,7 +428,7 @@ function cmdCommit() {
     const P = paths(name); const ch = path.join(P.src, 'changes.json'); const tree = path.join(P.src, 'tree_latest.json');
     if (!fs.existsSync(tree)) { console.log(`⚠️  ${name}: no tree_latest.json — skipped`); continue; }
     const src = C.sources.find((x) => x.name === name) || {}; const skip = skipExt(src);
-    const files = rd(tree).filter((f) => (f.type || 'file') === 'file' && !skip.has(extOf(f)));
+    const files = rd(tree).filter((f) => (f.type || 'file') === 'file' && !isSkipped(skip, f));
     wr(path.join(P.src, 'manifest.json'), JSON.stringify({ taken: new Date().toISOString(), files: files.map((f) => ({ id: String(f.id), path: f.path, ext: extOf(f), date: dateOf(f) })) }, null, 1));
     if (fs.existsSync(ch)) fs.renameSync(ch, path.join(P.src, 'changes_last.json'));
     console.log(`baseline ${name}: ${files.length} file(s)`);
