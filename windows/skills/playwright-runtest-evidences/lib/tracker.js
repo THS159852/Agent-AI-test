@@ -230,7 +230,16 @@ function moduleOf(c) {
 function testcaseFiles(testRoot, phase) {
   const p = paths(testRoot, phase);
   const pick = (dir, kind) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => /\.(xlsx|ods|csv|md|json|docx)$/i.test(n) && !/^(~\$|final_report|\.)/.test(n) && !/\.cases\.json$/i.test(n)).map((n) => ({ file: path.join(dir, n), kind: /^draft/i.test(n) ? 'draft' : kind })) : []);
-  return [...pick(p.phaseDir, 'original'), ...pick(p.upd, 'updated')];
+  let ign = [];
+  try { ign = (JSON.parse(fs.readFileSync(path.join(p.site, 'tracker.config.json'), 'utf8')).ignoreTestcaseFiles || []); } catch (_) { /* no config */ }
+  const skip = (f) => ign.some((x) => { const rel = path.relative(testRoot, f).replace(/\\/g, '/'); return x === rel || (x.startsWith('/') && x.endsWith('/') && new RegExp(x.slice(1, -1), 'i').test(rel)); });
+  return [...pick(p.phaseDir, 'original'), ...pick(p.upd, 'updated')].filter((t) => !skip(t.file)); // superseded files are not counted
+}
+/** "ddmmyy-hh:mm:ss" (tracker time) → ms; ISO strings pass through. */
+function trackerMs(v) {
+  if (!v) return 0; const m = String(v).match(/^(\d{2})(\d{2})(\d{2})-(\d{2}):(\d{2}):(\d{2})$/);
+  if (m) return new Date(`20${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:${m[6]}`).getTime();
+  const t = new Date(v).getTime(); return Number.isNaN(t) ? 0 : t;
 }
 
 async function readCases(testRoot, phase, parseTestcases) {
@@ -292,7 +301,9 @@ function caseStatuses(t, cases, results) {
     const r = results[c.id];
     let st = c.fileKind === 'draft' ? CASE_STATUS.DRAFT : r ? (RESULT_TO_STATUS[r.status] || r.status) : CASE_STATUS.NOT_RUN;
     const touching = t.changes.filter((ch) => !CLOSED.has(ch.status) && (ch.impacts || []).some((i) => i.id === c.id && (!i.sheet || i.sheet === c.sheet)));
-    if (touching.length && c.fileKind !== 'draft') st = CASE_STATUS.AFFECTED;
+    const runMs = r ? trackerMs(r.at) : 0;
+    const pending = touching.filter((ch) => !runMs || runMs < Math.max(trackerMs(ch.deployedAt), trackerMs(ch.time)));
+    if (pending.length && c.fileKind !== 'draft') st = CASE_STATUS.AFFECTED; // run after the change → the run result is shown
     const ov = t.cases[c.key] || t.cases[c.id];
     if (ov && ov.status && (!ov.at || !r || ov.at >= (r.at || ''))) st = ov.status;
     out[c.key] = { status: st, lastRun: r ? `${r.run} (${r.status})` : '', changes: touching.map((ch) => ch.id) };

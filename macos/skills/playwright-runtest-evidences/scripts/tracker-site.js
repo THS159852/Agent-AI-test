@@ -45,7 +45,8 @@ const testRoot = path.resolve(o.test);
     });
     phases.push({
       phase: n, final: !!t.final, finalAt: t.finalAt, repo: t.repo ? path.basename(t.repo) : '', head: t.lastCommit ? t.lastCommit.slice(0, 7) : '', lastScanAt: t.lastScanAt || '',
-      counts: { cases: list.length, affected: list.filter((c) => c.status === label(T.CASE_STATUS.AFFECTED)).length, openChanges: changes.filter((c) => !T.CLOSED.has(c.status)).length, drafts: list.filter((c) => c.fileKind === 'draft').length },
+      counts: { cases: list.filter((c) => c.fileKind !== 'draft').length, // testcases of the current files only; drafts are counted apart
+        affected: list.filter((c) => c.status === label(T.CASE_STATUS.AFFECTED)).length, openChanges: changes.filter((c) => !T.CLOSED.has(c.status)).length, drafts: list.filter((c) => c.fileKind === 'draft').length },
       modules: Object.values(mods).sort((x, y) => (x.id === 'Other') - (y.id === 'Other') || x.id.localeCompare(y.id, 'en', { numeric: true })),
       cases: list, changes, history: t.history, decisions: Array.isArray(t.userDecisions) ? t.userDecisions : [], qa: (t.qa || []).map((x) => ({ file: x.file, questions: x.questions, answered: x.answered, open: x.open || [], at: x.at || '' })),
     });

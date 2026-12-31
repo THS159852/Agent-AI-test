@@ -881,6 +881,16 @@ rows (ID like CHG-506 / CR-3 in the first column) → one record per new / chang
 changed / removed file with the text diff; first scan = rows dated from the day the phase was first run and files
 modified since then (whole document to review); `needsAiRead` = no text could be taken out → open it with Read.
 
+**Which testcases are counted:** every testcase file in `phaseN/` and `update_phase_N/`. When a newer file replaces
+older ones (renamed, merged sheets, a `_draft` copy), list the old files in `tracker.config.json` so the page counts only
+the current set; the files stay on disk. Paths are relative to the test root; `/regex/` also works. Example:
+```json
+{ "ignoreTestcaseFiles": ["phase1/testcase_login.xlsx", "phase1/update/update_phase_1/testcase_login_v1.xlsx", "/_backup\\.xlsx$/"] }
+```
+Totals and the Status chart count only the testcases of these files; draft cases kept in the tracker are shown apart
+("testcase draft", Modules tab). A case is "retest needed" only when its latest run is older than an open change that
+touches it (`deployedAt` / `time`); a case run after the change shows its run result.
+
 0. **Pull check:** with a local repo, ask the user first "Đã pull code mới nhất về repo local chưa?" (Yes → continue with
    `tracker-update.js --pulled yes`; No → stop, read nothing, the user pulls and runs again). Same on every machine.
 1. **Slack (if the Slack tools exist):** read the dev-notice channel the user named; each "DEV deployed — OK · <sha>

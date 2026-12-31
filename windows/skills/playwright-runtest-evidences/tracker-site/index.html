@@ -158,7 +158,7 @@ function phasePage(p, view, mod) {
 }
 
 function overview(p) {
-  const byStatus = {}; p.cases.forEach((c) => { byStatus[c.status] = (byStatus[c.status] || 0) + 1; });
+  const byStatus = {}; p.cases.filter((c) => c.fileKind !== 'draft').forEach((c) => { byStatus[c.status] = (byStatus[c.status] || 0) + 1; });
   const max = Math.max(1, ...Object.values(byStatus));
   const bars = Object.entries(byStatus).sort((a, b) => b[1] - a[1]).map(([s, n]) => `<div><span>${esc(vn(s))}</span><i class="${HOT.has(s) ? 'hot' : ''}" style="width:${(n / max) * 100}%"></i><b>${n}</b></div>`).join('');
   const open = p.changes.filter((c) => !CLOSED.has(c.status));
@@ -250,9 +250,9 @@ function history(p) {
 }
 
 function statusView(p) {
-  const byStatus = {}; p.cases.forEach((c) => { byStatus[c.status] = (byStatus[c.status] || 0) + 1; });
+  const byStatus = {}; p.cases.filter((c) => c.fileKind !== 'draft').forEach((c) => { byStatus[c.status] = (byStatus[c.status] || 0) + 1; });
   const max = Math.max(1, ...Object.values(byStatus));
-  return `<h2>Status testcase</h2><div class="bars" style="margin:16px 0 24px">${Object.entries(byStatus).sort((a, b) => b[1] - a[1]).map(([s, n]) => `<div><span>${esc(vn(s))}</span><i class="${HOT.has(s) ? 'hot' : ''}" style="width:${(n / max) * 100}%"></i><b>${n}</b></div>`).join('')}</div>${caseTable(p.cases, true)}`;
+  return `<h2>Status testcase</h2><div class="bars" style="margin:16px 0 24px">${Object.entries(byStatus).sort((a, b) => b[1] - a[1]).map(([s, n]) => `<div><span>${esc(vn(s))}</span><i class="${HOT.has(s) ? 'hot' : ''}" style="width:${(n / max) * 100}%"></i><b>${n}</b></div>`).join('')}</div>${caseTable(p.cases.filter((c) => c.fileKind !== 'draft'), true)}`;
 }
 
 function capCells() {
